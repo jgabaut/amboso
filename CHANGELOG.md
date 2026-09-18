@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.3.0] - Unreleased
+
+### Changed
+
+- Use `custom_build_step` with `latest_version` for no-op run with `custom` kern
+
 ## [2.2.2] - 2026-12-31
 
 ### Changed
