@@ -641,7 +641,7 @@ amboso_init_proj() {
     ( cd "$target_dir" || { log_cl "[CRITICAL]    cd failed for {$target_dir}." error ; return 1 ; } ;
       git init
       [[ $quiet_flag -eq 0 ]] && log_cl "Initialised git repo" info
-      if [[ kern = "amboso-C" ]] ; then {
+      if [[ "$kern" = "amboso-C" ]] ; then {
           git submodule add --depth 1 "git@github.com:jgabaut/amboso.git"
           [[ $quiet_flag -eq 0 ]] && log_cl "Added amboso submodule" info
           ln -s "amboso/amboso" "anvil"
