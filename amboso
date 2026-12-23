@@ -484,11 +484,17 @@ check_tags() {
 }
 
 echo_tag_info() {
-	tag=$1
-	tag_date="$(git show -q --clear-decorations --format="%at" "$tag" 2>/dev/null)"
-	tag_author="$(git show -q --clear-decorations "$tag" 2>/dev/null | grep Author | cut -f2 -d':' | awk -F" " '{print $1}')"
-    tag_txt="$(git show -q --clear-decorations "$tag" 2>/dev/null | head -n1 | awk -F" " '{print $2}' | cut -c 1-8)"
-	log_cl "[AMBOSO]    Tag text was:  [$tag_txt]" info
+	local tag=$1
+    local tag_info
+    mapfile -t tag_info < <(
+        git show -q --clear-decorations --format="%at%n%an%n%H" "$tag" 2>/dev/null
+    )
+
+    tag_date=${tag_info[0]}
+    tag_author=${tag_info[1]%% *}
+    tag_txt=${tag_info[2]:0:8}
+
+    log_cl "[AMBOSO]    Tag text was:  [$tag_txt]" info
 	log_cl "[AMBOSO]    Tag author was:  [$tag_author ]" info
 	log_cl "[AMBOSO]    Tag date was:  [$tag_date]" info
 }
@@ -662,9 +668,14 @@ gen_C_headers() {
 	execname="$4"
 	headername="anvil__$execname.h"
 	c_headername="anvil__$execname.c"
-	tag_date="$(git show -q --clear-decorations --format="%at" "$tag" 2>/dev/null)"
-	tag_author="$(git show -q --clear-decorations "$tag" 2>/dev/null | grep Author | cut -f2 -d':' | awk -F" " '{printf $1}')"
-    tag_txt="$(git show -q --clear-decorations "$tag" 2>/dev/null | head -n1 | awk -F" " '{print $2}' | cut -c 1-8)"
+    local tag_info
+    mapfile -t tag_info < <(
+      git show -q --clear-decorations --format="%at%n%an%n%H" "$tag" 2>/dev/null
+    )
+
+    tag_date=${tag_info[0]}
+    tag_author=${tag_info[1]%% *}
+    tag_txt=${tag_info[2]:0:8}
 	log_cl "[AMBOSO]    Gen C header for ($execname), v($tag) to dir ($target_dir)" info
 	log_cl "[AMBOSO]    Reset file ($target_dir/$headername)" info
 	printf "" > "$target_dir/$headername"
@@ -706,9 +717,14 @@ gen_anvilPy_headers() {
     local tag_str="$3"
 	execname="$4"
 	headername="anvil__$execname.py"
-	tag_date="$(git show -q --clear-decorations --format="%at" "$tag" 2>/dev/null)"
-	tag_author="$(git show -q --clear-decorations "$tag" 2>/dev/null | grep Author | cut -f2 -d':' | awk -F" " '{printf $1}')"
-    tag_txt="$(git show -q --clear-decorations "$tag" 2>/dev/null | head -n1 | awk -F" " '{print $2}' | cut -c 1-8)"
+    local tag_info
+    mapfile -t tag_info < <(
+      git show -q --clear-decorations --format="%at%n%an%n%H" "$tag" 2>/dev/null
+    )
+
+    tag_date=${tag_info[0]}
+    tag_author=${tag_info[1]%% *}
+    tag_txt=${tag_info[2]:0:8}
 	log_cl "[AMBOSO]    Gen python header for ($execname), v($tag) to dir ($target_dir)" info
 	log_cl "[AMBOSO]    Reset file ($target_dir/$headername)" info
 	printf "" > "$target_dir/$headername"
