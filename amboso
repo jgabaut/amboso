@@ -106,18 +106,17 @@ trace() {
 # Function to compare SemVer strings
 # @return 0 equals, 1 lesser, 2 greater
 compare_semver() {
-
-    local ver1="$1"
+    local IFS=.
+    local -a v1 v2
     local op="$2"
-    local ver2="$3"
     local want_greater=1
     local want_lesser=1
     local want_equal=1
 
     case "$op" in
         "==") want_equal=0 ;;
-        ">") want_greater=0 ;;
-        "<") want_lesser=0 ;;
+        ">")  want_greater=0 ;;
+        "<")  want_lesser=0 ;;
         ">=") want_equal=0; want_greater=0 ;;
         "<=") want_equal=0; want_lesser=0 ;;
         *)
@@ -126,38 +125,36 @@ compare_semver() {
             ;;
     esac
 
-    # Extract version major numer (major.minor.patch)
-    local major1=$(echo "$ver1" | awk -F '.' '{print $1}')
-    local major2=$(echo "$ver2" | awk -F '.' '{print $1}')
+    read -r -a v1 <<< "$1"
+    read -r -a v2 <<< "$3"
 
-    # Compare major number
-    if [[ $major1 -lt $major2 ]]; then
-        return "$want_lesser"
-    elif [[ $major1 -gt $major2 ]]; then
-        return "$want_greater"
-    else
-        # Extract version minor number (major.minor.patch)
-        local minor1=$(echo "$ver1" | awk -F '.' '{print $2}')
-        local minor2=$(echo "$ver2" | awk -F '.' '{print $2}')
-        # If major number is the same, compare the minor number
-        if [[ $minor1 -lt $minor2 ]]; then
-            return "$want_lesser"
-        elif [[ $minor1 -gt $minor2 ]]; then
-            return "$want_greater"
-        else
-            # Extract version patch number (major.minor.patch)
-            local patch1=$(echo "$ver1" | awk -F '.' '{print $3}')
-            local patch2=$(echo "$ver2" | awk -F '.' '{print $3}')
-            # If minor number is the same, compare the patch number
-            if [[ $patch1 -lt $patch2 ]]; then
+    local i n1 n2
+
+    for i in 0 1 2; do
+        # Handle identical components, including symbolic versions
+        [[ "${v1[i]}" == "${v2[i]}" ]] && continue
+
+        # Handle non-numeric components without arithmetic
+        if [[ ! "${v1[i]}" =~ ^[0-9]+$ || ! "${v2[i]}" =~ ^[0-9]+$ ]]; then
+            if [[ "${v1[i]}" < "${v2[i]}" ]]; then
                 return "$want_lesser"
-            elif [[ $patch1 -gt $patch2 ]]; then
-                return "$want_greater"
             else
-                return "$want_equal"
+                return "$want_greater"
             fi
         fi
-    fi
+
+        # Force decimal interpretation (avoids octal)
+        n1=$((10#${v1[i]}))
+        n2=$((10#${v2[i]}))
+
+        if (( n1 < n2 )); then
+            return "$want_lesser"
+        elif (( n1 > n2 )); then
+            return "$want_greater"
+        fi
+    done
+
+    return "$want_equal"
 }
 
 log_cl() {

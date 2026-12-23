@@ -11,6 +11,7 @@
 - Improved `set_amboso_stego_info` for reliability and speed
 - Improved `set_supported_tests`, avoiding subprocesses
 - Improved tag info extraction
+- Improved `compare_semver`
 - Fix wrong comparison with literal
 - Fix base tag parsing typo
 
