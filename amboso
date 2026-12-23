@@ -3264,7 +3264,7 @@ custom_build_step () {
                     return 1
                 }
                 if [[ "${#prepper_args[@]}" -gt 0 ]] ; then {
-                    log_cl "[BUILD]    Running prepper {$custom_prepper} {${prepper_args[@]}}" debug
+                    log_cl "[BUILD]    Running prepper {$custom_prepper} {${prepper_args[*]}}" debug
                 } else {
                     log_cl "[BUILD]    Running prepper {$custom_prepper}" debug
                 }
@@ -3294,7 +3294,7 @@ custom_build_step () {
             }
             fi
             if [[ "${#confer_args[@]}" -gt 0 ]] ; then {
-                log_cl "[BUILD]    Running confer {$custom_confer} {${confer_args[@]}} {$confer_arg}" debug
+                log_cl "[BUILD]    Running confer {$custom_confer} {${confer_args[*]}} {$confer_arg}" debug
                 "$custom_confer" "${confer_args[@]}" "$confer_arg"
             } else {
                 log_cl "[CONF]    Running \"$custom_confer $confer_arg\"" debug
@@ -3303,7 +3303,7 @@ custom_build_step () {
             fi
         } else {
             if [[ "${#confer_args[@]}" -gt 0 ]] ; then {
-                log_cl "[BUILD]    Running confer {$custom_confer} {${confer_args[@]}}" debug
+                log_cl "[BUILD]    Running confer {$custom_confer} {${confer_args[*]}}" debug
                 "$custom_confer" "${confer_args[@]}"
             } else {
                 log_cl "[CONF]    Running {$custom_confer}" info magenta
@@ -3329,7 +3329,7 @@ custom_build_step () {
                 return 1
             }
             if [[ "${#prepper_args[@]}" -gt 0 ]] ; then {
-                log_cl "[BUILD]    Running prepper {$custom_prepper} {${prepper_args[@]}}" debug
+                log_cl "[BUILD]    Running prepper {$custom_prepper} {${prepper_args[*]}}" debug
             } else {
                 log_cl "[BUILD]    Running prepper {$custom_prepper}" debug
             }
@@ -3363,7 +3363,7 @@ custom_build_step () {
         log_cl "[BUILD]    Running custom builder for tag {$q_tag}, output file expected at: {./$bin_name}" info
         log_cl "[BUILD]    $prog_name will try to mv {$builds_dir/$bin_name} to {$target_d/$bin_name}" debug
         if [[ "${#builder_args[@]}" -gt 0 ]] ; then {
-            log_cl "[BUILD]    Running builder {$custom_builder} {${builder_args[@]}}" debug
+            log_cl "[BUILD]    Running builder {$custom_builder} {${builder_args[*]}}" debug
         } else {
             log_cl "[BUILD]    Running builder {$custom_builder}" debug
         }
