@@ -15,7 +15,7 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-AMBOSO_API_LVL="2.2.1"
+AMBOSO_API_LVL="2.3.0"
 time_fn() {
     local name="$1"
     local outfile="$2"
@@ -5862,7 +5862,7 @@ if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then {
     kernel_version="$(uname -v)"
     machine_name="$(uname -m)"
     os_name="$(uname -o)"
-    amboso_currvers="2.2.1"
+    amboso_currvers="2.3.0"
     std_amboso_kern_list=("amboso-C" "anvilPy" "custom")
     if [[ "${AMBOSO_TIMING:-0}" -gt 0 ]]; then {
         for func in $(declare -F | awk '{print $3}'); do
