@@ -6,6 +6,13 @@
 
 - Add `AMBOSO_TIMING`
 
+### Changed
+
+- Improved `set_amboso_stego_info` for reliability and speed
+- Improved `set_supported_tests`, avoiding subprocesses
+- Fix wrong comparison with literal
+- Fix base tag parsing typo
+
 ## [2.2.0] - 2026-09-15
 
 ### Added
