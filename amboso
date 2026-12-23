@@ -2233,17 +2233,16 @@ set_amboso_stego_info() {
   stego_file="$1"
   verbose="$2"
 
-  bash_gulp_stego "$stego_file" 0 #&& print_amboso_stego_scopes
-  if [[ ! $? -eq 0 ]]; then {
+  if ! bash_gulp_stego "$stego_file" 0; then
     log_cl "Failed parsing stego file at \"$stego_file\"." error
     exit "${amboso_exit_codes[failed_parsing_stego]}"
-  }
   fi
+  #print_amboso_stego_scopes
   git_tags_count=0
   base_tags_count=0
   read_tags=0
-  for ((i=0; i<${#scopes[@]}; i++)); do
-  [[ $verbose -gt 1 ]] && printf "{${variables[i]}} = {${values[i]}}\n"
+  for ((i=0, scope_count=${#scopes[@]}; i<scope_count; i++)); do
+  [[ $verbose -gt 1 ]] && printf '{%s} = {%s}\n' "${variables[i]}" "${values[i]}"
   scope="${scopes[i]}"
   variable="${variables[i]}"
   value="${values[i]}"
@@ -2292,10 +2291,10 @@ set_amboso_stego_info() {
       }
       fi
     } elif [[ $scope = "versions" ]] ; then {
-        tag="$(printf -- "$variable\n" | cut -f2 -d'_')"
+        tag="${variable#*_}"
         if [[ $tag == B* ]] ; then {
           [[ $verbose -gt 0 ]] && printf "ANVIL_BASE_VERSION: {$tag}\n"
-          cut_tag="$(printf -- "$tag\n" | cut -f2 -d'B')"
+          cut_tag="${tag#*B}"
           read_base_tags[base_tags_count]="$cut_tag"
           #printf "${read_base_tags[base_tags_count]} at {$base_tags_count}\n"
           base_tags_count=$(($base_tags_count+1))
@@ -2407,7 +2406,7 @@ set_amboso_stego_info() {
   done
   for bt in "${read_base_tags[@]}" ; do {
       if [[ ! "$bt" =~ $strict_regex ]] ; then {
-        if [[ "$gt" =~ $full_regex ]] ; then {
+        if [[ "$bt" =~ $full_regex ]] ; then {
             log_cl "Pre-release and build metadata is not allowed for strict semver." warn
         }
         fi
@@ -2418,8 +2417,13 @@ set_amboso_stego_info() {
   }
   done
   # Sort the SemVer tags
-  read_git_tags=($(printf "%s\n" "${read_git_tags[@]}" | sort -V))
-  read_base_tags=($(printf "%s\n" "${read_base_tags[@]}" | sort -V))
+  if ((${#read_git_tags[@]})); then
+    mapfile -t read_git_tags < <(printf '%s\n' "${read_git_tags[@]}" | sort -V)
+  fi
+
+  if ((${#read_base_tags[@]})); then
+    mapfile -t read_base_tags < <(printf '%s\n' "${read_base_tags[@]}" | sort -V)
+  fi
 
   #echo "$count_git_versions"
   #echo "$count_base_versions"
@@ -2427,15 +2431,10 @@ set_amboso_stego_info() {
   #echo "base version array contents are: ( ${read_base_tags[@]} )" >&2
   #echo "git version array contents are: ( ${read_git_tags[@]} )" >&2
   #echo "version array contents are: ( ${read_versions[@]} )" >&2
-  if [[ $base_mode_flag -gt 0 ]] ; then {
-    for base_tag_idx in $(seq 0 $(($count_base_versions-1))); do
-      supported_versions[base_tag_idx]=${read_base_tags[$base_tag_idx]}
-    done
-  } else {
-    for git_tag_idx in $(seq 0 $(($count_git_versions-1))); do
-      supported_versions[git_tag_idx]=${read_git_tags[$git_tag_idx]}
-    done
-  }
+  if [[ $base_mode_flag -gt 0 ]]; then
+    supported_versions=("${read_base_tags[@]}")
+  else
+    supported_versions=("${read_git_tags[@]}")
   fi
   tot_vers="${#supported_versions[@]}"
   latest_idx=0
