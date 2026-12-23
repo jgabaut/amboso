@@ -5898,7 +5898,7 @@ if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then {
     kernel_version="$(uname -v)"
     machine_name="$(uname -m)"
     os_name="$(uname -o)"
-    amboso_currvers="2.2.0"
+    amboso_currvers="2.2.1"
     std_amboso_kern_list=("amboso-C" "anvilPy" "custom")
     if [[ "${AMBOSO_TIMING:-0}" -gt 0 ]]; then {
         for func in $(declare -F | awk '{print $3}'); do
