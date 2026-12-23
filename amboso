@@ -15,7 +15,42 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-AMBOSO_API_LVL="2.2.0"
+AMBOSO_API_LVL="2.2.1"
+time_fn() {
+    local name="$1"
+    local outfile="$2"
+    shift
+    shift
+
+    local start end elapsed seconds milliseconds status
+
+    start=$(date +%s%N)
+    "$@"
+    status=$?
+    end=$(date +%s%N)
+
+    elapsed=$(( (end - start) / 1000000 ))
+    seconds=$(( elapsed / 1000 ))
+    milliseconds=$(( elapsed % 1000 ))
+
+    #(log_cl "$name: ${seconds}.$(printf '%03d' "$milliseconds")s" debug) >>"$outfile"
+
+    printf '%s: %d.%03ds\n' \
+        "$name" "$seconds" "$milliseconds" >>"$outfile"
+
+    return "$status"
+}
+enable_fn_time() {
+    local func="$1"
+
+    # Preserve the original function
+    eval "$(declare -f "$func" | sed "1s/^$func ()/_original_$func ()/")"
+
+    # Redefine it as a timed wrapper
+    eval "$func() {
+        time_fn '$func' './amboso_timing.txt' _original_$func \"\$@\"
+    }"
+}
 at() {
     #printf -- "{ call: [$(( ${#BASH_LINENO[@]} - 1 ))] -> {\n"
     log_cl "{ call: [" debug white
@@ -5838,6 +5873,13 @@ if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then {
     os_name="$(uname -o)"
     amboso_currvers="2.2.0"
     std_amboso_kern_list=("amboso-C" "anvilPy" "custom")
+    if [[ "${AMBOSO_TIMING:-0}" -gt 0 ]]; then {
+        for func in $(declare -F | awk '{print $3}'); do
+            [[ "$func" == log_cl || "$func" == time_fn || "$func" == enable_fn_time || "$func" == escape_colorcodes_tee ]] && continue
+            enable_fn_time "$func"
+        done
+    }
+    fi
     amboso_main "$@"
 }
 fi
