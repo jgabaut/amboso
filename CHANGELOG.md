@@ -12,6 +12,7 @@
 - Improved `set_supported_tests`, avoiding subprocesses
 - Improved tag info extraction
 - Improved `compare_semver`
+- Reset `OPTIND` before subcommand flag parsing
 - Fix wrong comparison with literal
 - Fix base tag parsing typo
 

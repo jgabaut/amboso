@@ -4097,6 +4097,7 @@ amboso_parse_args() {
       } elif [[ $1 = "test" ]] ; then {
           log_cl "Doing test subcommand" debug
           shift
+          OPTIND=1
           while getopts "bl-:" opt; do
             case $opt in
               b ) build_flag=1; log_cl "Passed  build flag" info;;
@@ -4129,6 +4130,7 @@ amboso_parse_args() {
       } elif [[ $1 = "init" ]] ; then {
           log_cl "Doing init subcommand" debug
           shift
+          OPTIND=1
           while getopts "k:-:" opt; do
               case $opt in
                 k ) handle_kern_arg "$OPTARG";;
