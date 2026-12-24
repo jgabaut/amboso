@@ -112,7 +112,6 @@ compare_semver() {
     local want_greater=1
     local want_lesser=1
     local want_equal=1
-
     case "$op" in
         "==") want_equal=0 ;;
         ">")  want_greater=0 ;;
@@ -124,16 +123,12 @@ compare_semver() {
             exit "${amboso_exit_codes[invalid_arg]}"
             ;;
     esac
-
     read -r -a v1 <<< "$1"
     read -r -a v2 <<< "$3"
-
     local i n1 n2
-
     for i in 0 1 2; do
         # Handle identical components, including symbolic versions
         [[ "${v1[i]}" == "${v2[i]}" ]] && continue
-
         # Handle non-numeric components without arithmetic
         if [[ ! "${v1[i]}" =~ ^[0-9]+$ || ! "${v2[i]}" =~ ^[0-9]+$ ]]; then
             if [[ "${v1[i]}" < "${v2[i]}" ]]; then
@@ -142,18 +137,15 @@ compare_semver() {
                 return "$want_greater"
             fi
         fi
-
         # Force decimal interpretation (avoids octal)
         n1=$((10#${v1[i]}))
         n2=$((10#${v2[i]}))
-
         if (( n1 < n2 )); then
             return "$want_lesser"
         elif (( n1 > n2 )); then
             return "$want_greater"
         fi
     done
-
     return "$want_equal"
 }
 
@@ -746,14 +738,11 @@ set_supported_tests() {
     local kazoj_dir=$1
     local dir FILE filename extens double_extens rest
     local kind test_fp log_label
-
     tests_filecount=0
     errors_filecount=0
     skipped=0
-
     cases_path="$kazoj_dir/$cases_dir"
     errorcases_path="$kazoj_dir/$errors_dir"
-
     if [[ ! -d $cases_path ]]; then
         log_cl "\"$cases_path\" was not a valid directory.\n" debug
         return 1
@@ -763,15 +752,10 @@ set_supported_tests() {
         log_cl "\"$errorcases_path\" was not a valid directory.\n" debug
         return 1
     fi
-
-    # Initialize global arrays.
     declare -ga read_tests_files=()
     declare -ga read_errortests_files=()
     declare -ga supported_tests=()
-
-    # Process both directories.
     for kind in cases errors; do
-
         if [[ $kind = cases ]]; then
             dir=$cases_path
             log_label=test
@@ -779,23 +763,17 @@ set_supported_tests() {
             dir=$errorcases_path
             log_label=errtest
         fi
-
         for FILE in "$dir"/*; do
-
             [[ -e $FILE ]] || continue
-
             test_fp=$FILE
             filename=${FILE##*/}
-
             # Extract the second and third dot-separated fields.
             rest=${filename#*.}
-
             if [[ $rest = "$filename" ]]; then
                 extens=
                 double_extens=
             else
                 extens=${rest%%.*}
-
                 if [[ $rest = *.* ]]; then
                     rest=${rest#*.}
                     double_extens=${rest%%.*}
@@ -803,39 +781,30 @@ set_supported_tests() {
                     double_extens=
                 fi
             fi
-
             # Check extension.
             if [[ $extens != k ]]; then
                 if [[ $verbose_flag -gt 3 && $quiet_flag -eq 0 ]]; then
                     log_cl "{$test_fp} does not have .k extension." warn
                 fi
-
                 skipped=$((skipped + 1))
                 continue
             fi
-
             # Skip stdout/stderr records.
             if [[ $double_extens = stderr || $double_extens = stdout ]]; then
                 skipped=$((skipped + 1))
-
                 if [[ $verbose_flag -ge 4 && $quiet_flag -eq 0 ]]; then
                     log_cl "[PREP-TEST]    Skip record $FILE (at $dir)." debug >&2
                 fi
-
                 continue
             fi
-
             # Check executability.
             if [[ ! -f $test_fp || ! -x $test_fp ]]; then
                 skipped=$((skipped + 1))
-
                 if [[ $verbose_flag -ge 4 && $quiet_flag -eq 0 ]]; then
                     log_cl "[PREP-TEST]    Skip $log_label \"$FILE\" (at $dir), not an executable." debug >&2
                 fi
-
                 continue
             fi
-
             # Store accepted filename.
             if [[ $kind = cases ]]; then
                 read_tests_files[tests_filecount]=$filename
@@ -844,19 +813,15 @@ set_supported_tests() {
                 read_errortests_files[errors_filecount]=$filename
                 errors_filecount=$((errors_filecount + 1))
             fi
-
         done
     done
-
     # Combine supported test arrays.
     supported_tests=(
         "${read_tests_files[@]}"
         "${read_errortests_files[@]}"
     )
-
     count_tests_names=${#read_tests_files[@]}
     count_errortests_names=${#read_errortests_files[@]}
-
     tot_tests=${#supported_tests[@]}
 }
 
