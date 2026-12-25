@@ -3739,7 +3739,7 @@ amboso_parse_args() {
   queried_amboso_kern=""
   stego_dir=""
   stego_dir_flag=0
-  declare -gA amboso_v2_0_guards 
+  declare -gA amboso_v2_0_guards
   amboso_v2_0_guards[kern]="2.0.2"
   amboso_v2_0_guards[extensions]="2.0.1"
   amboso_v2_0_guards[stego_noforce]="2.0.3"
@@ -3751,7 +3751,7 @@ amboso_parse_args() {
   amboso_v2_0_guards[check_detached]="2.0.11"
   dry_run_flag=0
   amboso_custom_builder=""
-  declare -gA amboso_v2_1_guards 
+  declare -gA amboso_v2_1_guards
   amboso_v2_1_guards[anvilPy_kern]="2.1.0"
   amboso_v2_1_guards[custom_kern]="2.1.0"
   amboso_v2_1_guards[stegostruct]="2.1.0"
@@ -4079,7 +4079,7 @@ amboso_parse_args() {
   }
   fi
 
-  for tot_opts_idx in $(seq 0 $(( $tot_opts - 2 )) ); do {
+  for  ((tot_opts_idx=0; tot_opts_idx < tot_opts-1; tot_opts_idx++)); do {
     shift
   }
   done
