@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.2.1] - Unreleased
+
+### Added
+
+- Add `AMBOSO_TIMING`
+
+### Changed
+
+- Improved `set_amboso_stego_info` for reliability and speed
+- Improved `set_supported_tests`, avoiding subprocesses
+- Improved tag info extraction
+- Improved `compare_semver`
+- Reset `OPTIND` before subcommand flag parsing
+- Fix wrong comparison with literal
+- Fix base tag parsing typo
+
 ## [2.2.0] - 2026-09-15
 
 ### Added
