@@ -3949,7 +3949,7 @@ amboso_parse_args() {
   if [[ "${AMBOSO_LVL_REC}" -lt 2 ]]; then {
     [[ "$quiet_flag" -eq 0 ]] && echo_amboso_splash "$amboso_currvers" "$(basename "$prog_name")"
     if ! command -v "bc" > /dev/null; then
-        log_cl "[CRITICAL]    Error: bc is not installed. Please install bc before running this script." error
+        log_cl "[CRITICAL]    Error: bc is not installed. Please install bc before running this script." error >&2
         exit "${amboso_exit_codes[missing_bc_dep]}"
     fi
     local awk_check="$("${AMBOSO_AWK_NAME}" --version 2>/dev/null)"
@@ -3958,38 +3958,38 @@ amboso_parse_args() {
     local is_mawk="$(grep "mawk" <<< "$awk_check")"
     local is_nawk=""
     if [[ "$awk_check_res" -ne 0 ]] ; then {
-      log_cl "awk check result was not zero, assuming it's mawk." warn
+      log_cl "awk check result was not zero, assuming it's mawk." warn >&2
       is_mawk="yes"
     } else {
       if [[ -z "$is_mawk" && -z "$is_gawk" ]] ; then {
-        log_cl "Couldn't grep \"GNU\" nor \"mawk\" in awk check output, assuming it's nawk." warn
+        log_cl "Couldn't grep \"GNU\" nor \"mawk\" in awk check output, assuming it's nawk." warn >&2
         is_nawk="yes"
       } elif [[ -z "$is_mawk" ]] ; then {
         is_gawk="yes"
       } else {
-        log_cl "Got to fallback error for \"mawk\" detection." warn
-        log_cl "awk seems to support --version but it has \"mawk\" in its output." warn
+        log_cl "Got to fallback error for \"mawk\" detection." warn >&2
+        log_cl "awk seems to support --version but it has \"mawk\" in its output." warn >&2
         is_mawk="yes"
       }
       fi
     }
     fi
     if ! [[ "$is_gawk" = "yes" ]] ; then {
-      log_cl "This script needs gawk installed to work. It seems your awk is not gawk." warn
-      log_cl "When running as >=2.0.3, a direct invocation of gawk is performed later." debug
+      log_cl "This script needs gawk installed to work. It seems your awk is not gawk." warn >&2
+      log_cl "When running as >=2.0.3, a direct invocation of gawk is performed later." debug >&2
       if [[ "$is_mawk" = "yes" ]] ; then {
-        log_cl "awk seems to be mawk. The script may fail unexpectedly. See issue: https://github.com/jgabaut/amboso/issues/58" warn
+        log_cl "awk seems to be mawk. The script may fail unexpectedly. See issue: https://github.com/jgabaut/amboso/issues/58" warn >&2
         if compare_semver "$std_amboso_version" ">=" "${amboso_v2_0_guards[fix_awk]}" ; then {
-            log_cl "Trying to use gawk instead.\n" warn magenta
+            log_cl "Trying to use gawk instead.\n" warn magenta >&2
             AMBOSO_AWK_NAME="gawk"
         }
         fi
       } elif [[ "$is_nawk" = "yes" ]] ; then {
-        log_cl "awk seems to be nawk. The script may fail unexpectedly. See issues:" warn
-        log_cl "https://github.com/jgabaut/amboso/issues/58" warn
-        log_cl "https://github.com/jgabaut/amboso/issues/100" warn
+        log_cl "awk seems to be nawk. The script may fail unexpectedly. See issues:" warn >&2
+        log_cl "https://github.com/jgabaut/amboso/issues/58" warn >&2
+        log_cl "https://github.com/jgabaut/amboso/issues/100" warn >&2
         if compare_semver "$std_amboso_version" ">=" "${amboso_v2_0_guards[fix_awk]}" ; then {
-            log_cl "Trying to use gawk instead.\n" warn magenta
+            log_cl "Trying to use gawk instead.\n" warn magenta >&2
             AMBOSO_AWK_NAME="gawk"
         }
         fi
