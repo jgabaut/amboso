@@ -4119,7 +4119,7 @@ amboso_parse_args() {
                 esac;;
             esac
             local tot_opts=$OPTIND
-            shift $(( $tot_opts -1 ))
+            [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
           done
           if [[ $# -ge 1 ]] ; then {
               test_mode_flag=1
@@ -4151,7 +4151,7 @@ amboso_parse_args() {
                   esac;;
               esac
               local tot_opts=$OPTIND
-              shift $(( $tot_opts -1 ))
+              [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
           done
           local kern=""
           if [[ -z "$queried_amboso_kern" ]] ; then {
