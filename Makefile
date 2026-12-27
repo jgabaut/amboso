@@ -1,7 +1,7 @@
 export SHELL=/bin/bash
 
-VERSION="2.2.0"
-ANVIL_C_HEADER_VERSION="2.2.0"
+VERSION="2.2.1"
+ANVIL_C_HEADER_VERSION="2.2.1"
 BUILDS_DIR="build"
 
 ECHO_VERSION="./amboso"
