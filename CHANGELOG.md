@@ -13,6 +13,7 @@
 - Improved tag info extraction
 - Improved `compare_semver`
 - Reset `OPTIND` before subcommand flag parsing
+- Specify increment for loops using `seq`
 - Fix wrong comparison with literal
 - Fix base tag parsing typo
 
