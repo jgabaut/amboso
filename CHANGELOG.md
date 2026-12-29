@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.2] - Unreleased
+
+### Changed
+
+- Fix non-empty string check
+
 ## [2.2.1] - 2026-12-27
 
 ### Added

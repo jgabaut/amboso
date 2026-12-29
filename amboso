@@ -15,7 +15,7 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-AMBOSO_API_LVL="2.2.1"
+AMBOSO_API_LVL="2.2.2"
 time_fn() {
     local name="$1"
     local outfile="$2"
@@ -3249,7 +3249,7 @@ custom_build_step () {
 
     if [[ ! -z "$custom_confer" ]]; then {
         if [[ ! -x "$custom_confer" ]]; then {
-            if [[ "$prep_for_conf" ]] ; then {
+            if [[ "$prep_for_conf" -eq 0 ]] ; then {
                 [[ -x "$custom_prepper" ]] || {
                     log_cl "[BUILD]    Prepper {$custom_prepper} is not an executable file." error
                     return 1
@@ -3297,7 +3297,7 @@ custom_build_step () {
     fi
 
     if [[ ! -x "$custom_builder" ]]; then {
-        if [[ "$prep_for_build" ]]; then {
+        if [[ "$prep_for_build" -eq 0 ]]; then {
             [[ -x "$custom_prepper" ]] || {
                 log_cl "[BUILD]    Prepper {$custom_prepper} is not an executable file." error
                 return 1
@@ -5878,7 +5878,7 @@ if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then {
     kernel_version="$(uname -v)"
     machine_name="$(uname -m)"
     os_name="$(uname -o)"
-    amboso_currvers="2.2.1"
+    amboso_currvers="2.2.2"
     std_amboso_kern_list=("amboso-C" "anvilPy" "custom")
     if [[ "${AMBOSO_TIMING:-0}" -gt 0 ]]; then {
         for func in $(declare -F | awk '{print $3}'); do
