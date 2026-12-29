@@ -373,7 +373,7 @@ echo_active_flags () {
   printf "\n"
   printf "           [OP]    -"
   if [[ $verbose_flag -gt 0 ]] ; then {
-    for verb_lv in $(seq 0 1 $(($verbose_flag-1))) ; do {
+    for verb_lv in $(seq 0 1 $(($verbose_flag-1)) 2>/dev/null) ; do {
       printf "V"
     }
     done
@@ -834,7 +834,7 @@ echo_tests_info() {
   log_cl "Cases dir is: ( $echoed_cases_dir )." debug >&2
   log_cl "( $count_tests_names ) cases ready." debug >&2
   if [[ $big_list_flag -gt 0 ]] ; then {
-    for test_name_idx in $(seq 0 1 $(($count_tests_names-1))) ; do {
+    for test_name_idx in $(seq 0 1 $(($count_tests_names-1)) 2>/dev/null) ; do {
       log_cl "( ${read_tests_files[$test_name_idx]} )." debug >&2
     }
     done
@@ -843,7 +843,7 @@ echo_tests_info() {
   log_cl "Errors dir is: ( $echoed_errors_dir )." debug >&2
   log_cl "( $count_errortests_names ) error cases ready." debug >&2
   if [[ $big_list_flag -gt 0 ]] ; then {
-    for test_name_idx in $(seq 0 1 $(($count_errortests_names-1))) ; do {
+    for test_name_idx in $(seq 0 1 $(($count_errortests_names-1)) 2>/dev/null) ; do {
       log_cl "( ${read_errortests_files[$test_name_idx]} )." debug >&2
     }
     done
@@ -860,7 +860,7 @@ echo_othermode_tags() {
     mode_txt="git"
     printf "  ( $count_git_versions ) supported tags when running in ( $mode_txt ) mode.\n"
     printf "  Run again in ( $mode_txt ) mode to use them.\n"
-    for git_tag_idx in $(seq 0 1 $(($count_git_versions-1))); do {
+    for git_tag_idx in $(seq 0 1 $(($count_git_versions-1)) 2>/dev/null); do {
       (( $git_tag_idx % 4 == 0)) && [[ $git_tag_idx -ne 0 ]] && printf "\n"
       printf "    ${read_git_tags[git_tag_idx]}"
     }
@@ -869,7 +869,7 @@ echo_othermode_tags() {
     mode_txt="base"
     printf "  ( $count_base_versions ) supported tags when running in ( $mode_txt ) mode.\n"
     printf "  Run again in ( $mode_txt ) mode to use them.\n"
-    for git_tag_idx in $(seq 0 1 $(($count_base_versions-1))); do {
+    for git_tag_idx in $(seq 0 1 $(($count_base_versions-1)) 2>/dev/null); do {
       (( $git_tag_idx % 4 == 0)) && [[ $git_tag_idx -ne 0 ]] && printf "\n"
       log_cl "    ${read_base_tags[git_tag_idx]}" info blue
     }
@@ -883,7 +883,7 @@ echo_supported_tags() {
   mode_txt="git"
   [[ $base_mode_flag -gt 0 ]] && mode_txt="base"
   printf "  ( $tot_vers ) supported tags for current mode ( $mode_txt ).\n"
-  for tag_idx in $(seq 0 1 $(($tot_vers-1))); do { #Print currently supported versions (only ones conforming to mode)
+  for tag_idx in $(seq 0 1 $(($tot_vers-1)) 2>/dev/null); do { #Print currently supported versions (only ones conforming to mode)
     (( $tag_idx % 4 == 0)) && [[ $tag_idx -ne 0 ]] && printf "\n"
     log_cl "    ${supported_versions[tag_idx]}" info blue
   }
@@ -3739,7 +3739,7 @@ amboso_parse_args() {
   queried_amboso_kern=""
   stego_dir=""
   stego_dir_flag=0
-  declare -gA amboso_v2_0_guards 
+  declare -gA amboso_v2_0_guards
   amboso_v2_0_guards[kern]="2.0.2"
   amboso_v2_0_guards[extensions]="2.0.1"
   amboso_v2_0_guards[stego_noforce]="2.0.3"
@@ -3751,7 +3751,7 @@ amboso_parse_args() {
   amboso_v2_0_guards[check_detached]="2.0.11"
   dry_run_flag=0
   amboso_custom_builder=""
-  declare -gA amboso_v2_1_guards 
+  declare -gA amboso_v2_1_guards
   amboso_v2_1_guards[anvilPy_kern]="2.1.0"
   amboso_v2_1_guards[custom_kern]="2.1.0"
   amboso_v2_1_guards[stegostruct]="2.1.0"
@@ -4079,7 +4079,7 @@ amboso_parse_args() {
   }
   fi
 
-  for tot_opts_idx in $(seq 0 1 $(( $tot_opts - 2 )) ); do {
+  for tot_opts_idx in $(seq 0 1 $(( $tot_opts - 2 )) 2>/dev/null); do {
     shift
   }
   done
@@ -4631,7 +4631,7 @@ amboso_parse_args() {
 
     count_bins=0
     start_t_init=$(date +%s.%N)
-    for tag_idx in $(seq 0 1 $(($tot_vers-1))); do
+    for tag_idx in $(seq 0 1 $(($tot_vers-1)) 2>/dev/null); do
       init_vers="${supported_versions[$tag_idx]}"
       [[ $quiet_flag -eq 0 ]] && printf "[INIT]    Trying to build ( $init_vers ) ( $(($tag_idx+1)) / $tot_vers )\n" >&2
       #Build this vers
@@ -4723,7 +4723,7 @@ amboso_parse_args() {
   #WIP
   if [[ $small_test_mode_flag -gt 0 && $test_mode_flag -eq 0 ]] ; then {
     if [[ $small_list_flag -gt 0 ]] ; then {
-        for k in $(seq 0 1 $(($tot_tests-1))); do {
+        for k in $(seq 0 1 $(($tot_tests-1)) 2>/dev/null); do {
             log_cl "${supported_tests[$k]}" info
         }
         done
@@ -4744,7 +4744,7 @@ amboso_parse_args() {
     tot_successes=0
     tot_failures=0
     start_t_tests=$(date +%s.%N)
-    for k in $(seq 0 1 $(($tot_tests-1))); do {
+    for k in $(seq 0 1 $(($tot_tests-1)) 2>/dev/null); do {
       start_t_curr_test=$(date +%s.%N)
       amboso_test_step "${supported_tests[$k]}" "$kazoj_dir" "$cases_dir" "$errors_dir" "read_tests_files" "read_errortests_files"
       retcod="$?"
@@ -5015,7 +5015,7 @@ amboso_parse_args() {
   }
   fi
   version=""
-  for tag_idx in $(seq 0 1 $(($tot_vers-1))); do
+  for tag_idx in $(seq 0 1 $(($tot_vers-1)) 2>/dev/null); do
     [[ $query = "${supported_versions[$tag_idx]}" ]] && version="$query" && script_path="${scripts_dir}v${version}"
   done
 
@@ -5217,7 +5217,7 @@ amboso_parse_args() {
     tot_removed=0
     tool_txt="rm"
     has_bin=0
-    for tag_idx in $(seq 0 1 $(($tot_vers-1)) ); do
+    for tag_idx in $(seq 0 1 $(($tot_vers-1)) 2>/dev/null); do
       clean_res=1
       has_makeclean=0
       purge_vers=${supported_versions[$tag_idx]}

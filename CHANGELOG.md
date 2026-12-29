@@ -5,6 +5,7 @@
 ### Changed
 
 - Fix non-empty string check
+- Silence `seq: needs negative decrement`
 
 ## [2.2.1] - 2026-12-27
 
