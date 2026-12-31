@@ -247,14 +247,29 @@ target.
 
 .Bl -tag -width "version"
 
-.It Sy test Op Ar testname
+.It Sy test Oo Fl b | Fl l Oc Oo Ar testname Oc
 Run all tests or a specific test.
 
 .It Sy build
 Build latest or selected tag.
 
-.It Sy init
+.It Sy init Oo Fl k Ar kern Oc Oo Ar template Oc
 Initialize a new project.
+
+.It Sy delete Ar tag
+Delete binary for a built tag.
+
+.It Sy run Ar tag
+Run binary for a built tag.
+
+.It Sy purge
+Delete all binaries for built tags.
+
+.It Sy cgen Ar dirname Ar tag
+Generate C header + impl for supported projects.
+
+.It Sy stego Ar mode Ar file
+Parse a stego file.
 
 .It Sy version
 Print version information.
