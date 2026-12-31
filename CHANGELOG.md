@@ -6,6 +6,7 @@
 
 - Support for word splitting arguments for `custom` kern
   - `prepper`, `builder`
+- Support for selection of `bin`, `dir` on recipes
 
 ### Changed
 

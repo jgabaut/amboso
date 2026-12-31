@@ -1741,7 +1741,7 @@ sort_anvil_recipe() {
 	declare -ga anvil_recipe_versions_keys
     for item in "${sorted_list[@]}"; do
         local old_idx="${item#*:}"
-        for field in vers build conf prep bin; do
+        for field in vers build conf prep bin dir; do
             local old_key="${field}_$old_idx"
             local new_key="${field}_$new_idx"
 			if [[ "$field" = vers ]] ; then {
@@ -3156,10 +3156,11 @@ custom_build_step () {
     local q_tag="$2"
     local bin_name="$3"
     local stego_dir="$4"
-    local custom_builder="$5"
-    local has_config_script_args="$6"
-    local config_script_arg="$7"
-    local extra_args="$8"
+    local builds_dir="$5"
+    local custom_builder="$6"
+    local has_config_script_args="$7"
+    local config_script_arg="$8"
+    local extra_args="$9"
     if [[ ! -z "$extra_args" ]] ; then
         log_cl "Extra args: {$extra_args}" info
     fi
@@ -3181,6 +3182,16 @@ custom_build_step () {
         } else {
             log_cl "Recipe overrides bin: {$bin_name} -> {$recipe_bin}" debug
             bin_name="$recipe_bin"
+        }
+        fi
+
+        local recipe_builds_dir="${anvil_recipe[dir_$recipe_idx]#\"}"
+        recipe_builds_dir="${recipe_builds_dir%\"}"
+        if [[ -z "$recipe_builds_dir" ]] ; then {
+            :
+        } else {
+            log_cl "Recipe overrides builds_dir: {$builds_dir} -> {$recipe_builds_dir}" debug
+            builds_dir="$recipe_builds_dir"
         }
         fi
 
@@ -4707,7 +4718,7 @@ amboso_parse_args() {
             anvilPy_build_step "${scripts_dir}v${init_vers}" "$init_vers" "$exec_entrypoint" "$stego_dir"
             ;;
         "custom")
-            custom_build_step "${scripts_dir}v${init_vers}" "$init_vers" "$exec_entrypoint" "$stego_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
+            custom_build_step "${scripts_dir}v${init_vers}" "$init_vers" "$exec_entrypoint" "$stego_dir" "$builds_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
             ;;
         *)
             log_cl "[BUILD]    Invalid kern: {$std_amboso_kern}" error
@@ -4888,7 +4899,7 @@ amboso_parse_args() {
         "custom")
             script_path="${scripts_dir}v${latest_version}"
             log_cl "script_path: {$script_path}" info
-            custom_build_step "$script_path" "$latest_version" "$exec_entrypoint" "$stego_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
+            custom_build_step "$script_path" "$latest_version" "$exec_entrypoint" "$stego_dir" "$builds_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
             ;;
         *)
             log_cl "[BUILD]    Invalid kern: {$std_amboso_kern}" error
@@ -5104,7 +5115,7 @@ amboso_parse_args() {
                 anvilPy_build_step "$script_path" "$version" "$exec_entrypoint" "$stego_dir"
                 ;;
             "custom")
-                custom_build_step "$script_path" "$version" "$exec_entrypoint" "$stego_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
+                custom_build_step "$script_path" "$version" "$exec_entrypoint" "$stego_dir" "$builds_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
                 ;;
             *)
                 log_cl "[BUILD]    Invalid kern: {$std_amboso_kern}" error
