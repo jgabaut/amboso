@@ -3180,7 +3180,7 @@ custom_build_step () {
         if [[ -z "$recipe_bin" ]] ; then {
             :
         } else {
-            log_cl "Recipe overrides bin: {$bin_name} -> {$recipe_bin}" debug
+            log_cl "Using recipe bin_name override: {$bin_name} -> {$recipe_bin}" debug
             bin_name="$recipe_bin"
         }
         fi
@@ -3190,7 +3190,7 @@ custom_build_step () {
         if [[ -z "$recipe_builds_dir" ]] ; then {
             :
         } else {
-            log_cl "Recipe overrides builds_dir: {$builds_dir} -> {$recipe_builds_dir}" debug
+            log_cl "Using recipe builds_dir override: {$builds_dir} -> {$recipe_builds_dir}" debug
             builds_dir="$recipe_builds_dir"
         }
         fi
