@@ -3381,7 +3381,7 @@ custom_build_step () {
           }
           fi
         fi
-        log_cl "[BUILD]    Running custom builder for tag {$q_tag}, output file expected at: {./$bin_name}" info
+        log_cl "[BUILD]    Running custom builder for tag {$q_tag}, output file expected at: {$builds_dir/$bin_name}" info
         log_cl "[BUILD]    $prog_name will try to mv {$builds_dir/$bin_name} to {$target_d/$bin_name}" debug
         if [[ "${#builder_args[@]}" -gt 0 ]] ; then {
             log_cl "[BUILD]    Running builder {$custom_builder} {${builder_args[*]}}" debug
