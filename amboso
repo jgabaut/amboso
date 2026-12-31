@@ -968,7 +968,7 @@ amboso_usage() {
   printf "    Run with -H for more info about options.\n\n"
   printf "Commands:
   test [-b|-l] [TESTNAME]           Run all tests or the passed TESTNAME
-  build                             Tries building provided or latest tag
+  build [-a] [TAG]                  Tries building provided or latest tag
   init [-k <KERN>] [TEMPLATE]       Prepare a new anvil project
   delete <TAG>                      Deletes binary for a built tag
   run <TAG>                         Runs binary for a built tag
@@ -4350,8 +4350,29 @@ amboso_parse_args() {
           exit 0
       } elif [[ $1 = "build" ]] ; then {
           log_cl "Doing build subcommand" debug
-          build_flag=1
           shift
+          OPTIND=1
+          while getopts "a-:" opt; do
+            case $opt in
+                a ) init_flag=1; log_cl "Passed  all flag" info;;
+                \? ) log_cl "Invalid option: -$OPTARG. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
+                -)
+                  case "${OPTARG}" in
+                    all) init_flag=1;;
+                    *)
+                      if [ "$OPTERR" = 1 ] && [ "${optspec:0:1}" != ":" ]; then
+                        log_cl "Unknown option --${OPTARG}" error
+                        amboso_usage
+                        log_cl "Run with -h, --help to see available long options" info
+                        exit "${amboso_exit_codes[invalid_arg]}"
+                      fi
+                      ;;
+                  esac;;
+            esac
+            done
+            local tot_opts=$OPTIND
+            [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
+            [[ $init_flag -eq 1 ]] || build_flag=1
       } elif [[ $1 = "test" ]] ; then {
           log_cl "Doing test subcommand" debug
           shift
