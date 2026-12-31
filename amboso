@@ -3420,8 +3420,18 @@ custom_build_step () {
         local builder="${anvil_recipe[build_$recipe_idx]#\"}"
         builder="${builder%\"}"
         local builder_words=($builder)
-        local builder_cmd="${builder_words[0]}"
-        local builder_args=("${builder_words[@]:1}")
+        local builder_cmd
+        local builder_args
+        log_cl "std_v: $std_amboso_version" debug
+        if compare_semver "$std_amboso_version" "<" "${amboso_v2_3_guards[builder_args]}" ; then {
+            log_cl "Taken legacy path: do not split recipe builder, pass amboso args." warn cyan
+            builder_cmd="$builder"
+            builder_args=( "$target_d" "$builds_dir" "$bin_name" "$q_tag" "$stego_dir" )
+        } else {
+            builder_cmd="${builder_words[0]}"
+            builder_args=("${builder_words[@]:1}")
+        }
+        fi
         if [[ -z "$builder_cmd" ]] ; then {
             local recipe_vers="${anvil_recipe[vers_$recipe_idx]}"
             log_cl "Builder for $recipe_vers is empty" error
@@ -4001,6 +4011,8 @@ amboso_parse_args() {
   amboso_v2_1_guards[anvilPy_kern]="2.1.0"
   amboso_v2_1_guards[custom_kern]="2.1.0"
   amboso_v2_1_guards[stegostruct]="2.1.0"
+  declare -gA amboso_v2_3_guards
+  amboso_v2_3_guards[builder_args]="2.3.0"
   long_options_hack="-:" # From https://stackoverflow.com/questions/402377/using-getopts-to-process-long-and-short-command-line-options/7680682#7680682
   while getopts "I:Z:O:A:M:S:E:D:K:G:Y:x:V:C:a:k:${long_options_hack}nwBgbpHhrivdlLtTqszUXWPJRFe" opt; do
     case $opt in
