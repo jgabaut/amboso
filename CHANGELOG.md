@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.3.0] - Unreleased
+
+### Added
+
+- Support for word splitting arguments for `custom` kern
+  - `prepper`, `builder`
+- Support for selection of `bin`, `dir` on recipes
+
+### Changed
+
+- Use `custom_build_step` with `latest_version` for no-op run with `custom` kern
+- Do not pass amboso arguments to `custom_build_step`
+- Bump `akcipitro` to `0.4.1`
+
 ## [2.2.2] - 2026-12-31
 
 ### Changed

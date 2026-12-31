@@ -15,7 +15,7 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-AMBOSO_API_LVL="2.2.2"
+AMBOSO_API_LVL="2.3.0"
 time_fn() {
     local name="$1"
     local outfile="$2"
@@ -968,7 +968,7 @@ amboso_usage() {
   printf "    Run with -H for more info about options.\n\n"
   printf "Commands:
   test [-b|-l] [TESTNAME]           Run all tests or the passed TESTNAME
-  build                             Tries building provided or latest tag
+  build [-a] [TAG]                  Tries building provided or latest tag
   init [-k <KERN>] [TEMPLATE]       Prepare a new anvil project
   delete <TAG>                      Deletes binary for a built tag
   run <TAG>                         Runs binary for a built tag
@@ -1183,7 +1183,7 @@ lex_stego_file_w_arrays() {
 #
 #  akcipitro - https://github.com/jgabaut/akcipitro
 #
-#  Version 0.3.0, commit 2ccb5a1b77fe2a4bc0d45f964c45a8a836f5c349
+#  Version 0.4.1, commit f5a6663262a96dd9308b26a8861842832279f155
 #
 #########################################
 # SPDX-License-Identifier: GPL-3.0-only
@@ -1202,401 +1202,588 @@ lex_stego_file_w_arrays() {
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #########################################
 
-    "${AMBOSO_AWK_NAME}" 'function split_top_level(s, out,    i,c,buf,depth_sq,depth_cu,in_str,n) {
-        n = 0
-        buf = ""
-        depth_sq = depth_cu = 0
-        in_str = 0
+    "${AMBOSO_AWK_NAME}" 'BEGIN {
+         banned = "$\"\047\\\\"
+         ban_slash = "\\/"
+         scope_rgx = "^[[:space:]]*\\[[^A-Z\\[\\]=" banned ban_slash "]+\\][[:space:]]*$"
+         int_rgx = "[+-]?[0-9]+(_[0-9]+)*"
+         float_rgx = "[+-]?([[:digit:]]+(\\.[[:digit:]]*)?|\\.[[:digit:]]+)([eE][+-]?[[:digit:]]+)?"
+         year_rgx = "[0-9]{4}"
+         month_rgx = "(0[1-9]|1[0-2])"
+         day_rgx = "(0[1-9]|[12][0-9]|3[01])"
+         date_rgx = year_rgx "-" month_rgx "-" day_rgx
+         hour_rgx = "([01][0-9]|2[0-3])"
+         minute_rgx = "[0-5][0-9]"
+         second_rgx = "[0-5][0-9]"
+         second_frac_rgx = "(\\.[0-9]+)?"
+         time_rgx = hour_rgx ":" minute_rgx ":" second_rgx second_frac_rgx
+         time_offset_rgx = "(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
+         odt_rgx = date_rgx "[T ]" time_rgx time_offset_rgx
+         ldt_rgx = date_rgx "[T ]" time_rgx
+         ld_rgx = date_rgx
+         lt_rgx = time_rgx
+         datetime_rgx = "(" odt_rgx "|" ldt_rgx "|" ld_rgx "|" lt_rgx ")"
+         var_lhs_rgx = "(\" *[^-}#\\]\\[=" banned ban_slash "]+ *\"|[^-}#\\]\\[=" banned ban_slash "]+)"
+         var_rhs_rgx = "(\" *[^}\\]\\[" banned "]* *\"|true|false|" int_rgx "|" float_rgx "|" datetime_rgx ")"
+         var_rgx = "^" var_lhs_rgx " *= *" var_rhs_rgx "$"
+         arr_val_rgx = " *((\" *[^}\\]\\[," banned "]* *\" *)(, *\" *[^}\\]\\[," banned "]* *\" *)*|( *(true|false) *)(, *(true|false) *)*|( *" int_rgx " *)(, *" int_rgx " *)*|( *" float_rgx " *)(, *" float_rgx " *)*|( *" datetime_rgx " *)(, *" datetime_rgx " *)*) *,? *"
+         arr_rgx = "^" var_lhs_rgx " *= *\\[" arr_val_rgx "\\]$"
+         struct_val_rgx = " *(" var_lhs_rgx " *= *(" var_rhs_rgx "|\\[" arr_val_rgx "\\]) *)(, *" var_lhs_rgx " *= *(" var_rhs_rgx "|\\[" arr_val_rgx "\\]) *)* *"
+         struct_rgx = "^" var_lhs_rgx " *= *\\{" struct_val_rgx "\\}$"
+         arr_struct_rgx = "^" var_lhs_rgx " *= *\\[ *\\{" struct_val_rgx "\\} *(, *\\{" struct_val_rgx "\\})* *,? *\\]$"
+     }
 
-        for (i = 1; i <= length(s); i++) {
-            c = substr(s, i, 1)
+     function get_type(val) {
+         if (val ~ "^ *" int_rgx " *$") {
+             return "integer"
+         } else if (val ~ "^ *" float_rgx " *$") {
+             return "float"
+         } else if (val ~ "^ *" ld_rgx " *$") {
+             return "date-local"
+         } else if (val ~ "^ *" lt_rgx " *$") {
+             return "time-local"
+         } else if (val ~ "^ *" ldt_rgx " *$") {
+             return "datetime-local"
+         } else if (val ~ "^ *" datetime_rgx " *$") {
+             return "datetime"
+         } else if (val ~ "^ *(true|false) *$") {
+             return "bool"
+         } else {
+             return "string"
+         }
+     }
 
-            if (c == "\"" && substr(s, i-1, 1) != "\\")
-                in_str = !in_str
+     function split_top_level(s, out,    i,c,buf,depth_sq,depth_cu,in_str,n) {
+         n = 0
+         buf = ""
+         depth_sq = depth_cu = 0
+         in_str = 0
 
-            if (!in_str) {
-                if (c == "[") depth_sq++
-                else if (c == "]") depth_sq--
-                else if (c == "{") depth_cu++
-                else if (c == "}") depth_cu--
-            }
+         for (i = 1; i <= length(s); i++) {
+             c = substr(s, i, 1)
 
-            if (c == "," && !in_str && depth_sq == 0 && depth_cu == 0) {
-                out[++n] = buf
-                buf = ""
-                continue
-            }
+             if (c == "\"" && substr(s, i-1, 1) != "\\")
+                 in_str = !in_str
 
-            buf = buf c
-        }
+             if (!in_str) {
+                 if (c == "[") depth_sq++
+                 else if (c == "]") depth_sq--
+                 else if (c == "{") depth_cu++
+                 else if (c == "}") depth_cu--
+             }
 
-        if (buf != "")
-            out[++n] = buf
+             if (c == "," && !in_str && depth_sq == 0 && depth_cu == 0) {
+                 out[++n] = buf
+                 buf = ""
+                 continue
+             }
 
-        return n
-    }
+             buf = buf c
+         }
 
-    {
-        # Remove leading and trailing whitespaces
-        gsub(/^[ \t]+|[ \t]+$/, "")
+         if (buf != "")
+             out[++n] = buf
 
-        # Remove trailing comments outside quotes
-        gsub(/#[^\n"]*$/, "")
+         return n
+     }
 
-        # Skip empty lines
-        if ($0 == "") {
-            next
-        }
+     function print_amboso_output() {
+         if (error_flag == 1) {
+                 print "[LEX]    Errors while lexing." > "/dev/stderr"
+         } else {
+             # Print each scope and its variable-value pairs
+             for (scope in scopes) {
+                 print "Scope: " scope
+                 for (var in values) {
+                     if (index(var, scope "_") == 1 || (scope == "main" && index(var, "main_") == 1)) {
+                         print "Variable: " var ", Value: " values[var]
+                     }
+                 }
+                 for (arr_name in array_names) {
+                     if (index(arr_name, scope "_") == 1 || (scope == "main" && index(arr_name, "main_") == 1)) {
+                         print "Array: " arr_name ", Name: " array_names[arr_name]
+                         for (arr_value in array_values) {
+                             if (index(arr_value, scope "_" array_names[arr_name]) == 1 || (scope == "main" && index(arr_value, "main_" array_names[arr_name]) == 1)) {
+                                 print "Arrvalue: " arr_value ", Value: " array_values[arr_value]
+                             }
+                         }
+                     }
+                 }
+                 for (struct_name in struct_names) {
+                     if (index(struct_name, scope "_") == 1 || (scope == "main" && index(struct_name, "main_") == 1)) {
+                         print "Struct: " struct_name ", Name: " struct_names[struct_name]
+                         for (struct_value in struct_values) {
+                             if (index(struct_value, scope "_" struct_names[struct_name]) == 1 || (scope == "main" && index(struct_value, "main_" struct_names[struct_name]) == 1)) {
+                                 print "Structvalue: " struct_value ", Value: " struct_values[struct_value]
+                             }
+                         }
+                         for (struct_arr_name in struct_array_names) {
+                             if (index(struct_arr_name, scope "_" struct_names[struct_name] "_") == 1 || (scope == "main" && index(struct_arr_name, "main_" struct_names[struct_name] "_") == 1)) {
+                                 print "In-Struct Array: " struct_arr_name ", Name: " struct_array_names[struct_arr_name]
+                             }
+                             for (struct_arr_value in struct_array_values) {
+                                 if (index(struct_arr_value, scope "_" struct_names[struct_name] "_" struct_array_names[struct_arr_name]) == 1 || (scope == "main" && index(struct_arr_value, "main_" struct_names[struct_name] "_" struct_array_names[struct_arr_name]) == 1)) {
+                                     print "In-Struct Arrvalue: " struct_arr_value ", Value: " struct_array_values[struct_arr_value]
+                                 }
+                             }
+                         }
+                     }
+                 }
+                 for (arr_struct_name in arr_struct_names) {
+                     len = arr_struct_lengths[arr_struct_name]
+                     for (i = 0; i < len; i++) {
+                         if (index(arr_struct_name, scope "_") == 1 || (scope == "main" && index(arr_struct_name, "main_") == 1)) {
+                             print "In-Arr Struct: " arr_struct_name "_" i ", Name: " arr_struct_names[arr_struct_name]
+                         }
+                         for (arr_struct_value in arr_struct_values) {
+                             if (index(arr_struct_value, scope "_" arr_struct_names[arr_struct_name] "_" i) == 1 || (scope == "main" && index(arr_struct_value, "main_" arr_struct_names[arr_struct_name] "_" i) == 1)) {
+                                 print "In-Arr Structvalue: " arr_struct_value ", Value: " arr_struct_values[arr_struct_value]
+                             }
+                         }
+                         for (arr_struct_arr_name in arr_struct_array_names) {
+                             if (index(arr_struct_arr_name, scope "_" arr_struct_names[arr_struct_name] "_" i) == 1 || (scope == "main" && index(arr_struct_arr_name, "main_" arr_struct_names[arr_struct_name] "_" i) == 1)) {
+                                 print "In-Arr Struct Array: " arr_struct_arr_name ", Name: " arr_struct_array_names[arr_struct_arr_name] ", Len: " arr_struct_array_lengths[arr_struct_arr_name]
+                                 for (arr_struct_arr_value in arr_struct_array_values) {
+                                     if (index(arr_struct_arr_value, scope "_" arr_struct_names[arr_struct_name] "_" i "[" arr_struct_array_names[arr_struct_arr_name]) == 1 || (scope == "main" && index(arr_struct_arr_value, "main_" arr_struct_names[arr_struct_name] "_" i "[" arr_struct_array_names[arr_struct_arr_name]) == 1)) {
+                                         print "In-Arr Struct Arrvalue: " arr_struct_arr_value ", Value: " arr_struct_array_values[arr_struct_arr_value]
+                                     }
+                                 }
+                             }
+                         }
+                     }
+                 }
+                 print "------------------------"
+             }
+         }
+     }
 
-        if ($0 ~ "<\\(") {
-            print "[LINT]    Command substitution detected:    " $0 "" > "/dev/stderr"
-            error_flag=1
-            next
-        }
+     function print_json_output() {
+         if (error_flag == 1) {
+                 print "[LEX]    Errors while lexing." > "/dev/stderr"
+         } else {
+             printf "{\n"
+             # Print each scope and its variable-value pairs
+             for (scope in scopes) {
+                 if (scope != "") {
+                     print "\"" scope "\": {"
+                 }
+                 count_values=0
+                 for (var in variable_names) {
+                     if (index(var, scope "_") == 1 || (scope == "main" && index(var, "main_") == 1)) {
+                         if (count_values > 0) {
+                             printf ",\n"
+                         }
+                         printf "    \"" variable_names[var] "\": {\"type\": \"" get_type(values[var]) "\", \"value\": \"" values[var] "\"}"
+                         count_values++
+                     }
+                 }
+                 count_arrays=0
+                 for (arr_name in array_names) {
+                     count_array_values=0
+                     if (index(arr_name, scope "_") == 1 || (scope == "main" && index(arr_name, "main_") == 1)) {
+                         if (count_arrays > 0 || (count_arrays == 0 && count_values > 0)) {
+                             printf ",\n"
+                         }
+                         printf "    \"" array_names[arr_name] "\": [\n"
+                         for (arr_value in array_values) {
+                             if (index(arr_value, scope "_" array_names[arr_name]) == 1 || (scope == "main" && index(arr_value, "main_" array_names[arr_name]) == 1)) {
+                                 if (count_array_values > 0) {
+                                     printf ",\n"
+                                 }
+                                 printf "        {\"type\": \"" get_type(array_values[arr_value]) "\", \"value\": \"" array_values[arr_value] "\"}"
+                                 count_array_values++
+                             }
+                         }
+                         printf "\n    ]"
+                         count_arrays++
+                     }
+                 }
+                 count_structs=0
+                 for (struct_name in struct_names) {
+                     count_struct_values=0
+                     if (index(struct_name, scope "_") == 1 || (scope == "main" && index(struct_name, "main_") == 1)) {
+                         if (count_structs > 0 || (count_structs == 0 && count_arrays > 0)) {
+                             printf ",\n"
+                         }
+                         printf "    \"" struct_names[struct_name] "\": {\n"
+                         for (struct_value in struct_variable_names) {
+                             if (index(struct_value, scope "_" struct_names[struct_name]) == 1 || (scope == "main" && index(struct_value, "main_" struct_names[struct_name]) == 1)) {
+                                 if (count_struct_values > 0) {
+                                     printf ",\n"
+                                 }
+                                 printf "        \"" struct_variable_names[struct_value] "\": {\"type\": \"" get_type(struct_values[struct_value]) "\", \"value\": \"" struct_values[struct_value] "\"}"
+                                 count_struct_values++
+                             }
+                         }
+                         for (struct_arr_name in struct_array_names) {
+                             if (index(struct_arr_name, scope "_" struct_names[struct_name] "_") == 1 || (scope == "main" && index(struct_arr_name, "main_" struct_names[struct_name] "_") == 1)) {
+                                 if (count_struct_values > 0) {
+                                     printf ",\n"
+                                 }
+                                 printf "        \"" struct_array_names[struct_arr_name] "\": [\n"
+                             }
+                             count_struct_arr_values=0
+                             for (struct_arr_value in struct_array_values) {
+                                 if (index(struct_arr_value, scope "_" struct_names[struct_name] "_" struct_array_names[struct_arr_name]) == 1 || (scope == "main" && index(struct_arr_value, "main_" struct_names[struct_name] "_" struct_array_names[struct_arr_name]) == 1)) {
+                                     if (count_struct_arr_values > 0) {
+                                         printf ",\n"
+                                     }
+                                     printf "            {\"type\": \"" get_type(struct_array_values[struct_arr_value]) "\", \"value\": \"" struct_array_values[struct_arr_value] "\"}"
+                                     count_struct_arr_values++
+                                 }
+                             }
+                             if (count_struct_arr_values > 0) {
+                                 printf "\n        ]"
+                             }
+                         }
+                         printf "\n    }"
+                         count_structs++
+                     }
+                 }
+                 for (arr_struct_name in arr_struct_names) {
+                     len = arr_struct_lengths[arr_struct_name]
+                     if (count_structs > 0 || (count_structs == 0 && count_arrays > 0)) {
+                         printf ",\n"
+                     }
+                     printf "    \"" arr_struct_names[arr_struct_name] "\": [\n"
+                     for (i = 0; i < len; i++) {
+                         if (index(arr_struct_name, scope "_") == 1 || (scope == "main" && index(arr_struct_name, "main_") == 1)) {
+                             if (i > 0) {
+                                 printf ",\n"
+                             }
+                             printf "        {\n"
+                         }
+                         count_arr_struct_values=0
+                         for (arr_struct_value in arr_struct_variable_names) {
+                             if (index(arr_struct_value, scope "_" arr_struct_names[arr_struct_name] "_" i) == 1 || (scope == "main" && index(arr_struct_value, "main_" arr_struct_names[arr_struct_name] "_" i) == 1)) {
+                                 if (count_arr_struct_values > 0) {
+                                     printf ",\n"
+                                 }
+                                 printf "            \"" arr_struct_variable_names[arr_struct_value] "\": {\"type\": \"" get_type(arr_struct_values[arr_struct_value]) "\", \"value\": \"" arr_struct_values[arr_struct_value] "\"}"
+                                 count_arr_struct_values++
+                             }
+                         }
+                         count_arr_struct_arrays=0
+                         for (arr_struct_arr_name in arr_struct_array_names) {
+                             if (index(arr_struct_arr_name, scope "_" arr_struct_names[arr_struct_name] "_" i) == 1 || (scope == "main" && index(arr_struct_arr_name, "main_" arr_struct_names[arr_struct_name] "_" i) == 1)) {
+                                 if (count_arr_struct_arrays > 0) {
+                                     printf ",\n"
+                                 } else if (count_arr_struct_arrays == 0 && count_arr_struct_values > 0) {
+                                     printf ",\n"
+                                 }
+                                 printf "            \"" arr_struct_array_names[arr_struct_arr_name] "\": [\n"
+                                 count_arr_struct_arrays++
+                                 count_arr_struct_array_values=0
+                                 for (arr_struct_arr_value in arr_struct_array_values) {
+                                     if (index(arr_struct_arr_value, scope "_" arr_struct_names[arr_struct_name] "_" i "[" arr_struct_array_names[arr_struct_arr_name]) == 1 || (scope == "main" && index(arr_struct_arr_value, "main_" arr_struct_names[arr_struct_name] "_" i "[" arr_struct_array_names[arr_struct_arr_name]) == 1)) {
+                                         if (count_arr_struct_array_values > 0) {
+                                             printf ",\n"
+                                         }
+                                         printf "                {\"type\": \"" get_type(arr_struct_array_values[arr_struct_arr_value]) "\", \"value\": \"" arr_struct_array_values[arr_struct_arr_value] "\"}"
+                                         count_arr_struct_array_values++
+                                     }
+                                 }
+                                 printf "\n            ]"
+                             }
+                         }
+                         printf "\n        }"
+                     }
+                     printf "\n    ]"
+                 }
+                 if (scope != "") {
+                     printf "    }"
+                 }
+             }
+         }
+         printf "\n}\n"
+     }
 
-        banned = "$\"\047\\\\"
-        ban_slash = "\\/"
-        scope_rgx = "^[[:space:]]*\\[[^A-Z\\[\\]=" banned ban_slash "]+\\][[:space:]]*$"
-        int_rgx = "[+-]?[0-9]+(_[0-9]+)*"
-        float_rgx = "[+-]?([[:digit:]]+(\\.[[:digit:]]*)?|\\.[[:digit:]]+)([eE][+-]?[[:digit:]]+)?"
-        year_rgx = "[0-9]{4}"
-        month_rgx = "(0[1-9]|1[0-2])"
-        day_rgx = "(0[1-9]|[12][0-9]|3[01])"
-        date_rgx = year_rgx "-" month_rgx "-" day_rgx
-        hour_rgx = "([01][0-9]|2[0-3])"
-        minute_rgx = "[0-5][0-9]"
-        second_rgx = "[0-5][0-9]"
-        second_frac_rgx = "(\\.[0-9]+)?"
-        time_rgx = hour_rgx ":" minute_rgx ":" second_rgx second_frac_rgx
-        time_offset_rgx = "(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
-        odt_rgx = date_rgx "[T ]" time_rgx time_offset_rgx
-        ldt_rgx = date_rgx "[T ]" time_rgx
-        ld_rgx = date_rgx
-        lt_rgx = time_rgx
-        datetime_rgx = "(" odt_rgx "|" ldt_rgx "|" ld_rgx "|" lt_rgx ")"
-        var_lhs_rgx = "(\" *[^-}#\\]\\[=" banned ban_slash "]+ *\"|[^-}#\\]\\[=" banned ban_slash "]+)"
-        var_rhs_rgx = "(\" *[^}\\]\\[" banned "]* *\"|true|false|" int_rgx "|" float_rgx "|" datetime_rgx ")"
-        var_rgx = "^" var_lhs_rgx " *= *" var_rhs_rgx "$"
-        arr_val_rgx = " *((\" *[^}\\]\\[," banned "]* *\" *)(, *\" *[^}\\]\\[," banned "]* *\" *)*|( *(true|false) *)(, *(true|false) *)*|( *" int_rgx " *)(, *" int_rgx " *)*|( *" float_rgx " *)(, *" float_rgx " *)*|( *" datetime_rgx " *)(, *" datetime_rgx " *)*) *,? *"
-        arr_rgx = "^" var_lhs_rgx " *= *\\[" arr_val_rgx "\\]$"
-        struct_val_rgx = " *(" var_lhs_rgx " *= *(" var_rhs_rgx "|\\[" arr_val_rgx "\\]) *)(, *" var_lhs_rgx " *= *(" var_rhs_rgx "|\\[" arr_val_rgx "\\]) *)* *"
-        struct_rgx = "^" var_lhs_rgx " *= *\\{" struct_val_rgx "\\}$"
-        arr_struct_rgx = "^" var_lhs_rgx " *= *\\[ *\\{" struct_val_rgx "\\} *(, *\\{" struct_val_rgx "\\})* *,? *\\]$"
+     {
+         # Remove leading and trailing whitespaces
+         gsub(/^[ \t]+|[ \t]+$/, "")
 
-        if ($0 ~ scope_rgx) {
-            # Extract and set the current scope
-            if (match($0, /^\s*\[\s*([^A-Z\[\]]+)\s*\]\s*$/, a)) {
-                current_scope=gensub(/\s*$/, "", "g", a[1])
-                # Replace dashes with underscores
-                gsub(/[-]/, "_", current_scope)
-                # Replace dots with underscores
-                gsub(/[.]/, "_", current_scope)
-                scopes[current_scope]++
-            } else {
-                print "[LINT]    Invalid header:    " $0 "" > "/dev/stderr"
-                error_flag=1
-                next
-            }
-        } else if ($0 ~ var_rgx) {
-            # Check if the line is a valid variable assignment
+         # Remove trailing comments outside quotes
+         gsub(/#[^\n"]*$/, "")
 
-            variable = gensub(/^ *"?([^="]+)"? *=.*$/, "\\1", "g", $0)
-            value = gensub(/^.*= *"?([^"]*)"? *$/, "\\1", "g", $0)
+         # Skip empty lines
+         if ($0 == "") {
+             next
+         }
 
-            # Replace dashes with underscores
-            gsub(/[-]/, "_", variable)
+         if ($0 ~ "<\\(") {
+             print "[LINT]    Command substitution detected:    " $0 "" > "/dev/stderr"
+             error_flag=1
+             next
+         }
 
-            # Trim trailing whitespaces from variable and value
-            gsub(/[ \t]+$/, "", variable)
-            gsub(/[ \t]+$/, "", value)
+         if ($0 ~ scope_rgx) {
+             # Extract and set the current scope
+             if (match($0, /^\s*\[\s*([^A-Z\[\]]+)\s*\]\s*$/, a)) {
+                 current_scope=gensub(/\s*$/, "", "g", a[1])
+                 # Replace dashes with underscores
+                 gsub(/[-]/, "_", current_scope)
+                 # Replace dots with underscores
+                 gsub(/[.]/, "_", current_scope)
+                 scopes[current_scope]++
+             } else {
+                 print "[LINT]    Invalid header:    " $0 "" > "/dev/stderr"
+                 error_flag=1
+                 next
+             }
+         } else if ($0 ~ var_rgx) {
+             # Check if the line is a valid variable assignment
 
-            # Check if left side contains disallowed characters
-            if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
-                print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
-                error_flag=1
-                next
-            }
+             variable = gensub(/^ *"?([^="]+)"? *=.*$/, "\\1", "g", $0)
+             value = gensub(/^.*= *"?([^"]*)"? *$/, "\\1", "g", $0)
 
-            if (current_scope == "main") {
-                variable = "main_" variable
-            }
-            values[current_scope "_" variable]=value
-            if (!(current_scope in scopes)) {
-                scopes[current_scope]++
-            }
-        } else if ($0 ~ struct_rgx) {
-            # Check if line has a curly bracket rightval
-            # Extract variable
-            variable = gensub(/^ *"?([^{="]+)"? *=.*$/, "\\1", "g", $0)
-            value = gensub(/^.*= *{ *([^}]+) *}$/, "\\1", "g", $0)
-            # Replace dashes with underscores
-            gsub(/[-]/, "_", variable)
-            # Trim trailing whitespaces from variable and value
-            gsub(/[ \t]+$/, "", variable)
-            gsub(/[ \t]+$/, "", value)
-            # Check if left side contains disallowed characters
-            if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
-                print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
-                error_flag=1
-                next
-            }
-            if (current_scope == "main") {
-                variable = "main_" variable
-            }
-            #split(value, struct_tokens, ",");
-            delete struct_tokens
-            n = split_top_level(value, struct_tokens)
-            for (struct_decl in struct_tokens) {
-                if (match(struct_tokens[struct_decl], /^[[:space:]]*([^=[:space:]]+)[[:space:]]*=[[:space:]]*(.*)$/, m)) {
-                    var = m[1]
-                    val = m[2]
+             # Replace dashes with underscores
+             gsub(/[-]/, "_", variable)
 
-                    var=gensub(/^ *"?([^"]+)"? *$/, "\\1", "g", var)
-                    if(match(val, " *\\[(" arr_val_rgx ")\\] *$", m2)) {
-                        arr_idx=0;
-                        split(m2[1], arr_tokens, ",");
-                        for (arr_value in arr_tokens) {
-                            m2[1] = gensub(/^ *"([^"=,\\\]]*)" *$/, "\\1", "g", arr_tokens[arr_value])
-                            struct_array_values[current_scope "_" variable "_" var "[" arr_idx "]" ]=m2[1]
-                            if (!(current_scope in scopes)) {
-                                scopes[current_scope]++
-                            }
-                            arr_idx++
-                        }
-                        if (arr_idx > 0) {
-                            struct_array_names[current_scope "_" variable "_" var ]=var
-                        }
-                    } else {
-                        val=gensub(/^ *"?([^"]*)"? *$/, "\\1", "g", val)
-                        # Trim trailing whitespaces from variable and value
-                        gsub(/[ \t]+$/, "", var)
-                        gsub(/[ \t]+$/, "", val)
+             # Trim trailing whitespaces from variable and value
+             gsub(/[ \t]+$/, "", variable)
+             gsub(/[ \t]+$/, "", value)
 
-                        # Check if left side contains disallowed characters
-                        if (index(var, " ") > 0 || (index(var, "#") > 0 && index(var, "\"") == 0)) {
-                            print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " var "" > "/dev/stderr"
-                            error_flag=1
-                            next
-                        }
-                        if (!(current_scope in scopes)) {
-                            scopes[current_scope]++
-                        }
-                        struct_values[current_scope "_" variable "_" var]=val
-                    }
-                } else {
-                    print "[LEX]    Failed capture of struct_decl " struct_tokens[struct_decl] "" > "/dev/stderr"
-                    error_flag=1
-                    next
-                }
-            }
-            struct_names[current_scope "_" variable ]=variable
-        } else if ($0 ~ arr_struct_rgx) {
-            # Check if line has a square bracket struct rightval
+             # Check if left side contains disallowed characters
+             if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
+                 print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
+                 error_flag=1
+                 next
+             }
 
-            # Extract variable
-            variable = gensub(/^ *"?([^\{\[="]+)"? *=.*$/, "\\1", "g", $0)
-            value = $0
-            sub(/^[^[]*\[/, "", value)   # remove up to first [
-            sub(/\][^]]*$/, "", value)   # remove from last ]
+             if (current_scope == "main") {
+                 variable = "main_" variable
+             }
+             values[current_scope "_" variable]=value
+             variable_names[current_scope "_" variable]=variable
+             if (!(current_scope in scopes)) {
+                 scopes[current_scope]++
+             }
+         } else if ($0 ~ struct_rgx) {
+             # Check if line has a curly bracket rightval
+             # Extract variable
+             variable = gensub(/^ *"?([^{="]+)"? *=.*$/, "\\1", "g", $0)
+             value = gensub(/^.*= *{ *([^}]+) *}$/, "\\1", "g", $0)
+             # Replace dashes with underscores
+             gsub(/[-]/, "_", variable)
+             # Trim trailing whitespaces from variable and value
+             gsub(/[ \t]+$/, "", variable)
+             gsub(/[ \t]+$/, "", value)
+             # Check if left side contains disallowed characters
+             if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
+                 print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
+                 error_flag=1
+                 next
+             }
+             if (current_scope == "main") {
+                 variable = "main_" variable
+             }
+             #split(value, struct_tokens, ",");
+             delete struct_tokens
+             n = split_top_level(value, struct_tokens)
+             for (struct_decl in struct_tokens) {
+                 if (match(struct_tokens[struct_decl], /^[[:space:]]*([^=[:space:]]+)[[:space:]]*=[[:space:]]*(.*)$/, m)) {
+                     var = m[1]
+                     val = m[2]
 
-            # Replace dashes with underscores
-            gsub(/[-]/, "_", variable)
-            # Trim trailing whitespaces from variable and value
-            gsub(/[ \t]+$/, "", variable)
-            gsub(/[ \t]+$/, "", value)
+                     var=gensub(/^ *"?([^"]+)"? *$/, "\\1", "g", var)
+                     if(match(val, " *\\[(" arr_val_rgx ")\\] *$", m2)) {
+                         arr_idx=0;
+                         split(m2[1], arr_tokens, ",");
+                         for (arr_value in arr_tokens) {
+                             gsub(/^[ \t]+|[ \t]+$/, "", arr_tokens[arr_value])
+                             m2[1] = gensub(/^ *"([^"=,\\\]]*)" *$/, "\\1", "g", arr_tokens[arr_value])
+                             struct_array_values[current_scope "_" variable "_" var "[" arr_idx "]" ]=m2[1]
+                             if (!(current_scope in scopes)) {
+                                 scopes[current_scope]++
+                             }
+                             arr_idx++
+                         }
+                         if (arr_idx > 0) {
+                             struct_array_names[current_scope "_" variable "_" var ]=var
+                         }
+                     } else {
+                         val=gensub(/^ *"?([^"]*)"? *$/, "\\1", "g", val)
+                         # Trim trailing whitespaces from variable and value
+                         gsub(/[ \t]+$/, "", var)
+                         gsub(/[ \t]+$/, "", val)
 
-            # Check if left side contains disallowed characters
-            if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
-                print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
-                error_flag=1
-                next
-            }
+                         # Check if left side contains disallowed characters
+                         if (index(var, " ") > 0 || (index(var, "#") > 0 && index(var, "\"") == 0)) {
+                             print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " var "" > "/dev/stderr"
+                             error_flag=1
+                             next
+                         }
+                         if (!(current_scope in scopes)) {
+                             scopes[current_scope]++
+                         }
+                         struct_values[current_scope "_" variable "_" var]=val
+                         struct_variable_names[current_scope "_" variable "_" var]=var
+                     }
+                 } else {
+                     print "[LEX]    Failed capture of struct_decl " struct_tokens[struct_decl] "" > "/dev/stderr"
+                     error_flag=1
+                     next
+                 }
+             }
+             struct_names[current_scope "_" variable ]=variable
+         } else if ($0 ~ arr_struct_rgx) {
+             # Check if line has a square bracket struct rightval
 
-            if (current_scope == "main") {
-                variable = "main_" variable
-            }
+             # Extract variable
+             variable = gensub(/^ *"?([^\{\[="]+)"? *=.*$/, "\\1", "g", $0)
+             value = $0
+             sub(/^[^[]*\[/, "", value)   # remove up to first [
+             sub(/\][^]]*$/, "", value)   # remove from last ]
 
-            #struct_values[current_scope "_" variable]=value
-            #struct_names[current_scope "_" variable ]=variable
+             # Replace dashes with underscores
+             gsub(/[-]/, "_", variable)
+             # Trim trailing whitespaces from variable and value
+             gsub(/[ \t]+$/, "", variable)
+             gsub(/[ \t]+$/, "", value)
 
-            curr_idx=0
-            while (match(value,/^ *({ *[^{}\\\$#]+ *} *,? *)+ *$/, parts)) {
-                current_decl = gensub(/^ *{ *([^{}\\\$#]+) *}.*$/, "\\1", 1, value)
+             # Check if left side contains disallowed characters
+             if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
+                 print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
+                 error_flag=1
+                 next
+             }
 
-                # Extract variable
-                struct_variable = gensub(/^ *"?([^{="]+)"? *=.*$/, "\\1", "g", current_decl)
-                struct_value = gensub(/^.*= *{ *([^}]+) *}$/, "\\1", "g", current_decl)
-                # Replace dashes with underscores
-                gsub(/[-]/, "_", struct_variable)
-                # Trim trailing whitespaces from variable and value
-                gsub(/[ \t]+$/, "", struct_variable)
-                gsub(/[ \t]+$/, "", struct_value)
-                # Check if left side contains disallowed characters
-                if (index(struct_variable, " ") > 0 || (index(struct_variable, "#") > 0 && index(struct_variable, "\"") == 0)) {
-                    print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " struct_variable "" > "/dev/stderr"
-                    error_flag=1
-                    next
-                }
-                delete struct_tokens
-                n = split_top_level(current_decl, struct_tokens)
-                for (struct_decl in struct_tokens) {
-                    if (match(struct_tokens[struct_decl], /^[[:space:]]*([^=[:space:]]+)[[:space:]]*=[[:space:]]*(.*)$/, m)) {
-                        var = m[1]
-                        val = m[2]
-                        var=gensub(/^ *"?([^}]+)"? *$/, "\\1", "g", var)
-                        if(match(val, " *\\[(" arr_val_rgx ")\\] *$", m2)) {
-                            arr_idx=0;
-                            split(m2[1], arr_tokens, ",");
-                            for (arr_value in arr_tokens) {
-                                m2[1] = gensub(/^ *"([^"=,\\\]]*)" *$/, "\\1", "g", arr_tokens[arr_value])
-                                arr_struct_values[current_scope "_" variable "_" curr_idx "[" var "_" arr_idx "]" ]=m2[1]
-                                if (!(current_scope in scopes)) {
-                                    scopes[current_scope]++
-                                }
-                                arr_idx++
-                            }
-                            if (arr_idx > 0) {
-                                arr_struct_array_names[current_scope "_" variable "_" curr_idx "_" var ]=var
-                                arr_struct_array_lengths[current_scope "_" variable "_" curr_idx "_" var ]=arr_idx
-                            }
-                        } else {
-                            val=gensub(/^ *"?([^"]*)"? *$/, "\\1", "g", val)
-                            # Trim trailing whitespaces from variable and value
-                            gsub(/[ \t]+$/, "", var)
-                            gsub(/[ \t]+$/, "", val)
+             if (current_scope == "main") {
+                 variable = "main_" variable
+             }
 
-                            # Check if left side contains disallowed characters
-                            if (index(var, " ") > 0 || (index(var, "#") > 0 && index(var, "\"") == 0)) {
-                                print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " var "" > "/dev/stderr"
-                                error_flag=1
-                                next
-                            }
-                            if (!(current_scope in scopes)) {
-                                scopes[current_scope]++
-                            }
-                            arr_struct_values[current_scope "_" variable "_" curr_idx "[" var "]"]=val
-                        }
-                    } else {
-                        print "[LEX]    Failed capture of struct_decl " struct_tokens[struct_decl] "" > "/dev/stderr"
-                        error_flag=1
-                        next
-                    }
-                }
-                arr_struct_names[current_scope "_" variable "_" curr_idx ]=variable
+             #struct_values[current_scope "_" variable]=value
+             #struct_names[current_scope "_" variable ]=variable
 
-                sub(/^ *{ *[^}\\\$#]+ *} *,?/,"",value)
-                curr_idx++
-            }
-        } else if ($0 ~ arr_rgx) {
-            # Check if line has a square bracket rightval
-            # Extract variable
-            variable = gensub(/^ *"?([^\[="]+)"? *=.*$/, "\\1", "g", $0)
-            value = gensub(/^.*= *\[ *([^\[\\\$]+) *\]$/, "\\1", "g", $0)
+             curr_idx=0
+             while (match(value,/^ *({ *[^{}\\\$#]+ *} *,? *)+ *$/, parts)) {
+                 current_decl = gensub(/^ *{ *([^{}\\\$#]+) *}.*$/, "\\1", 1, value)
 
-            # Replace dashes with underscores
-            gsub(/[-]/, "_", variable)
+                 # Extract variable
+                 struct_variable = gensub(/^ *"?([^{="]+)"? *=.*$/, "\\1", "g", current_decl)
+                 struct_value = gensub(/^.*= *{ *([^}]+) *}$/, "\\1", "g", current_decl)
+                 # Replace dashes with underscores
+                 gsub(/[-]/, "_", struct_variable)
+                 # Trim trailing whitespaces from variable and value
+                 gsub(/[ \t]+$/, "", struct_variable)
+                 gsub(/[ \t]+$/, "", struct_value)
+                 # Check if left side contains disallowed characters
+                 if (index(struct_variable, " ") > 0 || (index(struct_variable, "#") > 0 && index(struct_variable, "\"") == 0)) {
+                     print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " struct_variable "" > "/dev/stderr"
+                     error_flag=1
+                     next
+                 }
+                 delete struct_tokens
+                 n = split_top_level(current_decl, struct_tokens)
+                 for (struct_decl in struct_tokens) {
+                     if (match(struct_tokens[struct_decl], /^[[:space:]]*([^=[:space:]]+)[[:space:]]*=[[:space:]]*(.*)$/, m)) {
+                         var = m[1]
+                         val = m[2]
+                         var=gensub(/^ *"?([^}]+)"? *$/, "\\1", "g", var)
+                         if(match(val, " *\\[(" arr_val_rgx ")\\] *$", m2)) {
+                             arr_idx=0;
+                             split(m2[1], arr_tokens, ",");
+                             for (arr_value in arr_tokens) {
+                                 gsub(/^[ \t]+|[ \t]+$/, "", arr_tokens[arr_value])
+                                 m2[1] = gensub(/^ *"([^"=,\\\]]*)" *$/, "\\1", "g", arr_tokens[arr_value])
+                                 arr_struct_array_values[current_scope "_" variable "_" curr_idx "[" var "_" arr_idx "]" ]=m2[1]
+                                 if (!(current_scope in scopes)) {
+                                     scopes[current_scope]++
+                                 }
+                                 arr_idx++
+                             }
+                             if (arr_idx > 0) {
+                                 arr_struct_array_names[current_scope "_" variable "_" curr_idx "_" var ]=var
+                                 arr_struct_array_lengths[current_scope "_" variable "_" curr_idx "_" var ]=arr_idx
+                             }
+                         } else {
+                             val=gensub(/^ *"?([^"]*)"? *$/, "\\1", "g", val)
+                             # Trim trailing whitespaces from variable and value
+                             gsub(/[ \t]+$/, "", var)
+                             gsub(/[ \t]+$/, "", val)
 
-            # Trim trailing whitespaces from variable and value
-            gsub(/[ \t]+$/, "", variable)
-            gsub(/[ \t]+$/, "", value)
+                             # Check if left side contains disallowed characters
+                             if (index(var, " ") > 0 || (index(var, "#") > 0 && index(var, "\"") == 0)) {
+                                 print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " var "" > "/dev/stderr"
+                                 error_flag=1
+                                 next
+                             }
+                             if (!(current_scope in scopes)) {
+                                 scopes[current_scope]++
+                             }
+                             arr_struct_values[current_scope "_" variable "_" curr_idx "[" var "]"]=val
+                             arr_struct_variable_names[current_scope "_" variable "_" curr_idx "[" var "]" ]=var
+                         }
+                     } else {
+                         print "[LEX]    Failed capture of struct_decl " struct_tokens[struct_decl] "" > "/dev/stderr"
+                         error_flag=1
+                         next
+                     }
+                 }
+                 arr_struct_names[current_scope "_" variable]=variable
 
-            # Check if left side contains disallowed characters
-            if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
-                print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
-                error_flag=1
-                next
-            }
+                 sub(/^ *{ *[^}\\\$#]+ *} *,?/,"",value)
+                 curr_idx++
+                 arr_struct_lengths[current_scope "_" variable]=curr_idx
+             }
+         } else if ($0 ~ arr_rgx) {
+             # Check if line has a square bracket rightval
+             # Extract variable
+             variable = gensub(/^ *"?([^\[="]+)"? *=.*$/, "\\1", "g", $0)
+             value = gensub(/^.*= *\[ *([^\[\\\$]+) *\]$/, "\\1", "g", $0)
 
-            if (current_scope == "main") {
-                variable = "main_" variable
-            }
+             # Replace dashes with underscores
+             gsub(/[-]/, "_", variable)
 
-            arr_idx=0;
-            split(value, arr_tokens, ",");
-            for (arr_value in arr_tokens) {
-                val = gensub(/^ *"([^",\\\]]*)" *$/, "\\1", "g", arr_tokens[arr_value])
-                array_values[current_scope "_" variable "[" arr_idx "]" ]=val
-                if (!(current_scope in scopes)) {
-                    scopes[current_scope]++
-                }
-                arr_idx++
-            }
-            if (arr_idx > 0) {
-                array_names[current_scope "_" variable ]=variable
-            }
-            # This would output an additional variable holding the array length.
-            # Omitted for now.
-            #values[current_scope "_" variable "$len"]=arr_idx
-        } else {
-                if ($0 ~ /^$/) {
-                    # This is a comment-only line and we can ignore it
-                    next
-                } else {
-                    print "[LINT]    Invalid line:    " $0 "" > "/dev/stderr"
-                    error_flag=1
-                }
-        }
-    } END {
-        if (error_flag == 1) {
-                print "[LEX]    Errors while lexing." > "/dev/stderr"
-        } else {
-            # Print each scope and its variable-value pairs
-            for (scope in scopes) {
-                print "Scope: " scope
-                for (var in values) {
-                    if (index(var, scope "_") == 1 || (scope == "main" && index(var, "main_") == 1)) {
-                        print "Variable: " var ", Value: " values[var]
-                    }
-                }
-                for (arr_name in array_names) {
-                    if (index(arr_name, scope "_") == 1 || (scope == "main" && index(arr_name, "main_") == 1)) {
-                        print "Array: " arr_name ", Name: " array_names[arr_name]
-                        for (arr_value in array_values) {
-                            if (index(arr_value, scope "_" array_names[arr_name]) == 1 || (scope == "main" && index(arr_value, "main_" array_names[arr_name]) == 1)) {
-                                print "Arrvalue: " arr_value ", Value: " array_values[arr_value]
-                            }
-                        }
-                    }
-                }
-                for (struct_name in struct_names) {
-                    if (index(struct_name, scope "_") == 1 || (scope == "main" && index(struct_name, "main_") == 1)) {
-                        print "Struct: " struct_name ", Name: " struct_names[struct_name]
-                        for (struct_value in struct_values) {
-                            if (index(struct_value, scope "_" struct_names[struct_name]) == 1 || (scope == "main" && index(struct_value, "main_" struct_names[struct_name]) == 1)) {
-                                print "Structvalue: " struct_value ", Value: " struct_values[struct_value]
-                            }
-                        }
-                    }
-                }
-                for (struct_arr_name in struct_array_names) {
-                    if (index(struct_arr_name, scope "_") == 1 || (scope == "main" && index(struct_arr_name, "main_") == 1)) {
-                        print "In-Struct Array: " struct_arr_name ", Name: " struct_array_names[struct_arr_name]
-                    }
-                }
-                for (struct_arr_value in struct_array_values) {
-                    if (index(struct_arr_value, scope "_") == 1 || (scope == "main" && index(struct_arr_value, "main_") == 1)) {
-                        print "In-Struct Arrvalue: " struct_arr_value ", Value: " struct_array_values[struct_arr_value]
-                    }
-                }
-                for (arr_struct_name in arr_struct_names) {
-                    if (index(arr_struct_name, scope "_") == 1 || (scope == "main" && index(arr_struct_name, "main_") == 1)) {
-                        print "In-Arr Struct: " arr_struct_name ", Name: " arr_struct_names[arr_struct_name]
-                    }
-                }
-                for (arr_struct_value in arr_struct_values) {
-                    if (index(arr_struct_value, scope "_") == 1 || (scope == "main" && index(arr_struct_value, "main_") == 1)) {
-                        print "In-Arr Structvalue: " arr_struct_value ", Value: " arr_struct_values[arr_struct_value]
-                    }
-                }
-                for (arr_struct_arr_name in arr_struct_array_names) {
-                    if (index(arr_struct_arr_name, scope "_") == 1 || (scope == "main" && index(arr_struct_arr_name, "main_") == 1)) {
-                        print "In-Arr Struct Array: " arr_struct_arr_name ", Name: " arr_struct_array_names[arr_struct_arr_name] ", Len: " arr_struct_array_lengths[arr_struct_arr_name]
-                    }
-                }
-                print "------------------------"
-            }
-        }
-    }' <<<"$input_txt"
+             # Trim trailing whitespaces from variable and value
+             gsub(/[ \t]+$/, "", variable)
+             gsub(/[ \t]+$/, "", value)
+
+             # Check if left side contains disallowed characters
+             if (index(variable, " ") > 0 || (index(variable, "#") > 0 && index(variable, "\"") == 0)) {
+                 print "[LINT]    Invalid left side (contains spaces or disallowed characters):    " variable "" > "/dev/stderr"
+                 error_flag=1
+                 next
+             }
+
+             if (current_scope == "main") {
+                 variable = "main_" variable
+             }
+
+             arr_idx=0;
+             split(value, arr_tokens, ",");
+             for (arr_value in arr_tokens) {
+                 gsub(/^[ \t]+|[ \t]+$/, "", arr_tokens[arr_value])
+                 val = gensub(/^ *"([^",\\\]]*)" *$/, "\\1", "g", arr_tokens[arr_value])
+                 array_values[current_scope "_" variable "[" arr_idx "]" ]=val
+                 if (!(current_scope in scopes)) {
+                     scopes[current_scope]++
+                 }
+                 arr_idx++
+             }
+             if (arr_idx > 0) {
+                 array_names[current_scope "_" variable ]=variable
+             }
+             # This would output an additional variable holding the array length.
+             # Omitted for now.
+             #values[current_scope "_" variable "$len"]=arr_idx
+         } else {
+                 if ($0 ~ /^$/) {
+                     # This is a comment-only line and we can ignore it
+                     next
+                 } else {
+                     print "[LINT]    Invalid line:    " $0 "" > "/dev/stderr"
+                     error_flag=1
+                 }
+         }
+     } END {
+         json = ("JSON" in ENVIRON ? ENVIRON["JSON"] : 0)
+         if (json == 0) {
+             print_amboso_output()
+         } else {
+             print_json_output()
+         }
+     }' <<<"$input_txt"
 }
 
 flatten_stego() {
@@ -1741,7 +1928,7 @@ sort_anvil_recipe() {
 	declare -ga anvil_recipe_versions_keys
     for item in "${sorted_list[@]}"; do
         local old_idx="${item#*:}"
-        for field in vers build conf prep; do
+        for field in vers build conf prep bin dir; do
             local old_key="${field}_$old_idx"
             local new_key="${field}_$new_idx"
 			if [[ "$field" = vers ]] ; then {
@@ -1860,7 +2047,7 @@ parse_lexed_stego() {
             fi
             # Safe assignment using eval after validation
             local -n curr_struct="$struct_name"
-            curr_struct[${struct_var_name}_${struct_arr_idx}]=\"$(printf '%q' "$struct_val")\"
+            curr_struct[${struct_var_name}_${struct_arr_idx}]=\"$(printf "$struct_val")\"
             #"${struct_name}"["$struct_var_name"]=\""$struct_val"\"
             scopes+=("$current_scope")
             variables+=("${struct_name}_${struct_arr_idx}[${struct_var_name}]")
@@ -3156,10 +3343,11 @@ custom_build_step () {
     local q_tag="$2"
     local bin_name="$3"
     local stego_dir="$4"
-    local custom_builder="$5"
-    local has_config_script_args="$6"
-    local config_script_arg="$7"
-    local extra_args="$8"
+    local builds_dir="$5"
+    local custom_builder="$6"
+    local has_config_script_args="$7"
+    local config_script_arg="$8"
+    local extra_args="$9"
     if [[ ! -z "$extra_args" ]] ; then
         log_cl "Extra args: {$extra_args}" info
     fi
@@ -3174,50 +3362,89 @@ custom_build_step () {
         }
         fi
 
+        local recipe_bin="${anvil_recipe[bin_$recipe_idx]#\"}"
+        recipe_bin="${recipe_bin%\"}"
+        if [[ -z "$recipe_bin" ]] ; then {
+            :
+        } else {
+            log_cl "Using recipe bin_name override: {$bin_name} -> {$recipe_bin}" debug
+            bin_name="$recipe_bin"
+        }
+        fi
+
+        local recipe_builds_dir="${anvil_recipe[dir_$recipe_idx]#\"}"
+        recipe_builds_dir="${recipe_builds_dir%\"}"
+        if [[ -z "$recipe_builds_dir" ]] ; then {
+            :
+        } else {
+            log_cl "Using recipe builds_dir override: {$builds_dir} -> {$recipe_builds_dir}" debug
+            builds_dir="$recipe_builds_dir"
+        }
+        fi
+
         local prepper="${anvil_recipe[prep_$recipe_idx]#\"}"
         prepper="${prepper%\"}"
-        if [[ -z "$prepper" ]] ; then {
+        local prepper_words=($prepper)
+        local prepper_cmd="${prepper_words[0]}"
+        local prepper_args=("${prepper_words[@]:1}")
+        if [[ -z "$prepper_cmd" ]] ; then {
             local recipe_vers="${anvil_recipe[vers_$recipe_idx]}"
             log_cl "Prepper for $recipe_vers is empty" debug
         } else {
-            log_cl "Using prepper {$prepper}" debug
+            log_cl "Using prepper {$prepper_cmd}" debug
         }
         fi
-        custom_prepper="$prepper"
+        custom_prepper="$prepper_cmd"
 
         local prep_for_conf=1
         local confer="${anvil_recipe[conf_$recipe_idx]#\"}"
         confer="${confer%\"}"
-        if [[ -z "$confer" ]] ; then {
+        local confer_words=($confer)
+        local confer_cmd="${confer_words[0]}"
+        local confer_args=("${confer_words[@]:1}")
+        if [[ -z "$confer_cmd" ]] ; then {
             local recipe_vers="${anvil_recipe[vers_$recipe_idx]}"
             log_cl "Configurer for $recipe_vers is empty" debug
         } else {
-            log_cl "Using configurer {$confer}" debug
-            if [[ ! -z "$prepper" ]] ; then {
-                log_cl "Expecting {$prepper} to produce {$confer}" debug
+            log_cl "Using configurer {$confer_cmd}" debug
+            if [[ ! -z "$prepper_cmd" ]] ; then {
+                log_cl "Expecting {$prepper_cmd} to produce {$confer_cmd}" debug
                 prep_for_conf=0
             }
             fi
         }
         fi
-        custom_confer="$confer"
+        custom_confer="$confer_cmd"
 
         local prep_for_build=1
         local builder="${anvil_recipe[build_$recipe_idx]#\"}"
         builder="${builder%\"}"
-        if [[ -z "$builder" ]] ; then {
+        local builder_words=($builder)
+        local builder_cmd
+        local builder_args
+        log_cl "std_v: $std_amboso_version" debug
+        if compare_semver "$std_amboso_version" "<" "${amboso_v2_3_guards[builder_args]}" ; then {
+            log_cl "Taken legacy path: do not split recipe builder, pass amboso args." warn cyan
+            builder_cmd="$builder"
+            builder_args=( "$target_d" "$builds_dir" "$bin_name" "$q_tag" "$stego_dir" )
+        } else {
+            builder_cmd="${builder_words[0]}"
+            builder_args=("${builder_words[@]:1}")
+        }
+        fi
+        if [[ -z "$builder_cmd" ]] ; then {
             local recipe_vers="${anvil_recipe[vers_$recipe_idx]}"
             log_cl "Builder for $recipe_vers is empty" error
             return 1
         }
         fi
-        log_cl "Using builder {$builder}" debug
-        if [[ -z "$confer" && ! -z "$prepper" ]] ; then {
-            log_cl "Expecting {$prepper} to produce {$builder}" debug
+        log_cl "Using builder {$builder_cmd}" debug
+        if [[ -z "$confer" && ! -z "$prepper_cmd" ]] ; then {
+            log_cl "Expecting {$prepper_cmd} to produce {$builder_cmd}" debug
             prep_for_build=0
         }
         fi
-        custom_builder="$builder"
+        custom_builder="$builder_cmd"
     } else {
         if [[ -z "$custom_builder" ]]; then {
             log_cl "[BUILD]    anvil_custombuilder was not set. Check your stego file." error
@@ -3248,15 +3475,20 @@ custom_build_step () {
     fi
 
     if [[ ! -z "$custom_confer" ]]; then {
-        if [[ ! -x "$custom_confer" ]]; then {
+        if [[ ! "$(command -v "$custom_confer")" ]]; then {
             if [[ "$prep_for_conf" -eq 0 ]] ; then {
-                [[ -x "$custom_prepper" ]] || {
+                [[ "$(command -v "$custom_prepper")" ]] || {
                     log_cl "[BUILD]    Prepper {$custom_prepper} is not an executable file." error
                     return 1
                 }
-                log_cl "[BUILD]    Running prepper {$custom_prepper}" debug
-                "$custom_prepper"
-                if [[ ! -x "$custom_confer" ]] ; then {
+                if [[ "${#prepper_args[@]}" -gt 0 ]] ; then {
+                    log_cl "[BUILD]    Running prepper {$custom_prepper} {${prepper_args[*]}}" debug
+                } else {
+                    log_cl "[BUILD]    Running prepper {$custom_prepper}" debug
+                }
+                fi
+                "$custom_prepper" "${prepper_args[@]}"
+                if [[ ! "$(command -v "$custom_confer")" ]] ; then {
                     log_cl "[BUILD]    Configurer {$custom_confer} is not an executable file." error
                     anvilPy_git_restore "$q_tag" "$head_detached"
                     return 1
@@ -3279,11 +3511,23 @@ custom_build_step () {
                 confer_arg="$config_script_arg"
             }
             fi
-            log_cl "[CONF]    Running \"$custom_confer $confer_arg\"" debug
-            "$custom_confer" "$confer_arg"
+            if [[ "${#confer_args[@]}" -gt 0 ]] ; then {
+                log_cl "[BUILD]    Running confer {$custom_confer} {${confer_args[*]}} {$confer_arg}" debug
+                "$custom_confer" "${confer_args[@]}" "$confer_arg"
+            } else {
+                log_cl "[CONF]    Running \"$custom_confer $confer_arg\"" debug
+                "$custom_confer" "$confer_arg"
+            }
+            fi
         } else {
-            log_cl "[CONF]    Running {$custom_confer}" info magenta
-            "$custom_confer"
+            if [[ "${#confer_args[@]}" -gt 0 ]] ; then {
+                log_cl "[BUILD]    Running confer {$custom_confer} {${confer_args[*]}}" debug
+                "$custom_confer" "${confer_args[@]}"
+            } else {
+                log_cl "[CONF]    Running {$custom_confer}" info magenta
+                "$custom_confer"
+            }
+            fi
         }
         fi
         local cs_conf_res="$?"
@@ -3296,15 +3540,20 @@ custom_build_step () {
     }
     fi
 
-    if [[ ! -x "$custom_builder" ]]; then {
+    if [[ ! "$(command -v "$custom_builder")" ]]; then {
         if [[ "$prep_for_build" -eq 0 ]]; then {
-            [[ -x "$custom_prepper" ]] || {
+            [[ "$(command -v "$custom_prepper")" ]] || {
                 log_cl "[BUILD]    Prepper {$custom_prepper} is not an executable file." error
                 return 1
             }
-            log_cl "[BUILD]    Running prepper {$custom_prepper}" debug
-            "$custom_prepper"
-            if [[ ! -x "$custom_builder" ]] ; then {
+            if [[ "${#prepper_args[@]}" -gt 0 ]] ; then {
+                log_cl "[BUILD]    Running prepper {$custom_prepper} {${prepper_args[*]}}" debug
+            } else {
+                log_cl "[BUILD]    Running prepper {$custom_prepper}" debug
+            }
+            fi
+            "$custom_prepper" "${prepper_args[@]}"
+            if [[ ! "$(command -v "$custom_builder")" ]] ; then {
                 log_cl "[BUILD]    Builder {$custom_builder} is not an executable file." error
                 anvilPy_git_restore "$q_tag" "$head_detached"
                 return 1
@@ -3329,15 +3578,22 @@ custom_build_step () {
           }
           fi
         fi
-        log_cl "[BUILD]    Running custom builder for tag {$q_tag}, output file expected at: {./$bin_name}" info
+        log_cl "[BUILD]    Running custom builder for tag {$q_tag}, output file expected at: {$builds_dir/$bin_name}" info
         log_cl "[BUILD]    $prog_name will try to mv {$builds_dir/$bin_name} to {$target_d/$bin_name}" debug
-        log_cl "[BUILD]    Running : {$custom_builder $target_d $builds_dir $bin_name $q_tag $stego_dir}" info magenta
+        if [[ "${#builder_args[@]}" -gt 0 ]] ; then {
+            log_cl "[BUILD]    Running builder {$custom_builder} {${builder_args[*]}}" debug
+        } else {
+            log_cl "[BUILD]    Running builder {$custom_builder}" debug
+        }
+        fi
         if [[ -z "$extra_args" ]] ; then {
-            "$custom_builder" "$target_d" "$builds_dir" "$bin_name" "$q_tag" "$stego_dir"
+            #"$custom_builder" "$target_d" "$builds_dir" "$bin_name" "$q_tag" "$stego_dir"
+            "$custom_builder" "${builder_args[@]}"
         } else {
             # Convert string into an array
             read -r -a args_array <<< "$extra_args"
-            "$custom_builder" "$target_d" "$builds_dir" "$bin_name" "$q_tag" "$stego_dir" "${args_array[@]}"
+            #"$custom_builder" "$target_d" "$builds_dir" "$bin_name" "$q_tag" "$stego_dir" "${args_array[@]}"
+            "$custom_builder" "${builder_args[@]}" "${args_array[@]}"
         }
         fi
         local cs_build_res="$?"
@@ -3755,6 +4011,8 @@ amboso_parse_args() {
   amboso_v2_1_guards[anvilPy_kern]="2.1.0"
   amboso_v2_1_guards[custom_kern]="2.1.0"
   amboso_v2_1_guards[stegostruct]="2.1.0"
+  declare -gA amboso_v2_3_guards
+  amboso_v2_3_guards[builder_args]="2.3.0"
   long_options_hack="-:" # From https://stackoverflow.com/questions/402377/using-getopts-to-process-long-and-short-command-line-options/7680682#7680682
   while getopts "I:Z:O:A:M:S:E:D:K:G:Y:x:V:C:a:k:${long_options_hack}nwBgbpHhrivdlLtTqszUXWPJRFe" opt; do
     case $opt in
@@ -4092,8 +4350,29 @@ amboso_parse_args() {
           exit 0
       } elif [[ $1 = "build" ]] ; then {
           log_cl "Doing build subcommand" debug
-          build_flag=1
           shift
+          OPTIND=1
+          while getopts "a-:" opt; do
+            case $opt in
+                a ) init_flag=1; log_cl "Passed  all flag" info;;
+                \? ) log_cl "Invalid option: -$OPTARG. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
+                -)
+                  case "${OPTARG}" in
+                    all) init_flag=1;;
+                    *)
+                      if [ "$OPTERR" = 1 ] && [ "${optspec:0:1}" != ":" ]; then
+                        log_cl "Unknown option --${OPTARG}" error
+                        amboso_usage
+                        log_cl "Run with -h, --help to see available long options" info
+                        exit "${amboso_exit_codes[invalid_arg]}"
+                      fi
+                      ;;
+                  esac;;
+            esac
+            done
+            local tot_opts=$OPTIND
+            [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
+            [[ $init_flag -eq 1 ]] || build_flag=1
       } elif [[ $1 = "test" ]] ; then {
           log_cl "Doing test subcommand" debug
           shift
@@ -4659,7 +4938,7 @@ amboso_parse_args() {
             anvilPy_build_step "${scripts_dir}v${init_vers}" "$init_vers" "$exec_entrypoint" "$stego_dir"
             ;;
         "custom")
-            custom_build_step "${scripts_dir}v${init_vers}" "$init_vers" "$exec_entrypoint" "$stego_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
+            custom_build_step "${scripts_dir}v${init_vers}" "$init_vers" "$exec_entrypoint" "$stego_dir" "$builds_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
             ;;
         *)
             log_cl "[BUILD]    Invalid kern: {$std_amboso_kern}" error
@@ -4838,63 +5117,9 @@ amboso_parse_args() {
             python -m build
             ;;
         "custom")
-            local custom_builder="$amboso_custom_builder"
-            if compare_semver "$std_amboso_version" ">=" "2.2.0" ; then {
-                local confer="${anvil_recipe[conf_0]#\"}"
-                confer="${confer%\"}"
-                if [[ -z "$confer" ]] ; then {
-                    local recipe_vers="${anvil_recipe[vers_0]}"
-                    log_cl "Configurer for $recipe_vers is empty" debug
-                } else {
-                   log_cl "Using configurer {$confer}" debug
-                }
-                fi
-                custom_confer="$confer"
-
-                local builder="${anvil_recipe[build_0]#\"}"
-                builder="${builder%\"}"
-                if [[ -z "$builder" ]] ; then {
-                    local recipe_vers="${anvil_recipe[vers_0]}"
-                    log_cl "Builder for $recipe_vers is empty" error
-                    return 1
-                }
-                fi
-                log_cl "Using builder {$builder}" debug
-                custom_builder="$builder"
-            }
-            fi
-            if [[ ! -z "$custom_confer" ]]; then {
-                local confer_arg=""
-                if [[ "$pass_autoconf_arg_flag" -eq 1 ]]; then {
-                    if [[ "${AMBOSO_CONFIG_FLAG_ARG_ISFILE:-1}" -ne 0 ]]; then { #Isfile defaults to 1 to start with backwards compatibility
-                        confer_arg="$(cat "$passed_autoconf_arg")"
-                    } else {
-                        confer_arg="$passed_autoconf_arg"
-                    }
-                    fi
-                    log_cl "[CONF]    Running \"$custom_confer $confer_arg\"" debug
-                    "$custom_confer" "$confer_arg"
-                } else {
-                    log_cl "[CONF]    Running {$custom_confer}" info magenta
-                    "$custom_confer"
-                }
-                fi
-            }
-            fi
-            if [[ -z "$extra_args" ]] ; then {
-                "$custom_builder" "" "$builds_dir" "$exec_entrypoint" "" "$stego_dir"
-            } else {
-                # Convert string into an array
-                read -r -a args_array <<< "$extra_args"
-                "$custom_builder" "" "$builds_dir" "$exec_entrypoint" "" "$stego_dir" "${args_array[@]}"
-            }
-            fi
-            ;;
-            *)
-            log_cl "Missing query." error
-            log_cl "           Run with -h for help." info
-            echo_timer "$amboso_start_time"  "Missing query" "1"
-            return 1
+            script_path="${scripts_dir}v${latest_version}"
+            log_cl "script_path: {$script_path}" info
+            custom_build_step "$script_path" "$latest_version" "$exec_entrypoint" "$stego_dir" "$builds_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
             ;;
         *)
             log_cl "[BUILD]    Invalid kern: {$std_amboso_kern}" error
@@ -5110,7 +5335,7 @@ amboso_parse_args() {
                 anvilPy_build_step "$script_path" "$version" "$exec_entrypoint" "$stego_dir"
                 ;;
             "custom")
-                custom_build_step "$script_path" "$version" "$exec_entrypoint" "$stego_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
+                custom_build_step "$script_path" "$version" "$exec_entrypoint" "$stego_dir" "$builds_dir" "$amboso_custom_builder" "$pass_autoconf_arg_flag" "$passed_autoconf_arg" "$*"
                 ;;
             *)
                 log_cl "[BUILD]    Invalid kern: {$std_amboso_kern}" error
@@ -5878,7 +6103,7 @@ if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then {
     kernel_version="$(uname -v)"
     machine_name="$(uname -m)"
     os_name="$(uname -o)"
-    amboso_currvers="2.2.2"
+    amboso_currvers="2.3.0"
     std_amboso_kern_list=("amboso-C" "anvilPy" "custom")
     if [[ "${AMBOSO_TIMING:-0}" -gt 0 ]]; then {
         for func in $(declare -F | awk '{print $3}'); do
