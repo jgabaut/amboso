@@ -1,6 +1,8 @@
 #ifndef ANVIL_ARGS_H_
 #define ANVIL_ARGS_H_
 
+// This convention does not apply when running as >= 2.3
+
 #include <stdbool.h>
 
 enum Anvil_Args_Index {
