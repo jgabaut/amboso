@@ -1741,7 +1741,7 @@ sort_anvil_recipe() {
 	declare -ga anvil_recipe_versions_keys
     for item in "${sorted_list[@]}"; do
         local old_idx="${item#*:}"
-        for field in vers build conf prep; do
+        for field in vers build conf prep bin; do
             local old_key="${field}_$old_idx"
             local new_key="${field}_$new_idx"
 			if [[ "$field" = vers ]] ; then {
@@ -3171,6 +3171,16 @@ custom_build_step () {
             return 1
         } else {
             log_cl "Found recipe for $q_tag at idx $recipe_idx" debug
+        }
+        fi
+
+        local recipe_bin="${anvil_recipe[bin_$recipe_idx]#\"}"
+        recipe_bin="${recipe_bin%\"}"
+        if [[ -z "$recipe_bin" ]] ; then {
+            :
+        } else {
+            log_cl "Recipe overrides bin: {$bin_name} -> {$recipe_bin}" debug
+            bin_name="$recipe_bin"
         }
         fi
 
