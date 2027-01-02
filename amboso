@@ -1079,6 +1079,39 @@ amboso_cli_help() {
     fi
 }
 
+handle_simple_subcommand_help() {
+    local cmd="$1"
+    shift
+    OPTIND=1
+    while getopts "h-:" opt; do
+        case $opt in
+          h ) smallhelp_flag=1;;
+          \? ) log_cl "Invalid option: -$OPTARG. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
+          : ) log_cl "Option -$OPTARG requires an argument. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
+          -)
+            case "${OPTARG}" in
+              help) smallhelp_flag=1;;
+            *)
+              if [ "$OPTERR" = 1 ] && [ "${optspec:0:1}" != ":" ]; then
+                log_cl "Unknown option --${OPTARG}" error
+                amboso_usage
+                log_cl "Run with -h, --help to see available long options" info
+                exit "${amboso_exit_codes[invalid_arg]}"
+              fi
+              ;;
+            esac;;
+        esac
+        local tot_opts=$OPTIND
+        [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
+        if [[ $smallhelp_flag -gt 0 ]]; then {
+            amboso_cli_help "$cmd"
+            exit 0
+        }
+        fi
+    done
+    OPTIND=1
+}
+
 escape_colorcodes_tee() {
   file="$1"
   outfile="$2"
@@ -4197,20 +4230,23 @@ amboso_parse_args() {
           log_cl "Doing build subcommand" debug
           build_flag=1
           shift
+          handle_simple_subcommand_help "build" "$@"
       } elif [[ $1 = "test" ]] ; then {
           log_cl "Doing test subcommand" debug
           shift
           OPTIND=1
-          while getopts "bl-:" opt; do
+          while getopts "blh-:" opt; do
             case $opt in
               b ) build_flag=1; log_cl "Passed  build flag" info;;
               l ) small_list_flag=1; log_cl "Passed  list flag" info;;
+              h ) smallhelp_flag=1; log_cl "Passed  help flag" debug;;
               \? ) log_cl "Invalid option: -$OPTARG. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
               : ) log_cl "Option -$OPTARG requires an argument. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
               -)
                 case "${OPTARG}" in
                   build) build_flag=1;;
                   list) small_list_flag=1;;
+                  help) smallhelp_flag=1;;
                 *)
                   if [ "$OPTERR" = 1 ] && [ "${optspec:0:1}" != ":" ]; then
                     log_cl "Unknown option --${OPTARG}" error
@@ -4223,6 +4259,11 @@ amboso_parse_args() {
             esac
             local tot_opts=$OPTIND
             [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
+            if [[ $smallhelp_flag -gt 0 ]]; then {
+                amboso_cli_help "test"
+                exit 0
+            }
+            fi
           done
           if [[ $# -ge 1 ]] ; then {
               test_mode_flag=1
@@ -4234,15 +4275,17 @@ amboso_parse_args() {
           log_cl "Doing init subcommand" debug
           shift
           OPTIND=1
-          while getopts "k:-:" opt; do
+          while getopts "k:h-:" opt; do
               case $opt in
                 k ) handle_kern_arg "$OPTARG";;
+                h ) smallhelp_flag=1;;
                 \? ) log_cl "Invalid option: -$OPTARG. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
                 : ) log_cl "Option -$OPTARG requires an argument. Run with -h for help." error >&2; exit "${amboso_exit_codes[invalid_arg]}";;
                 -)
                   case "${OPTARG}" in
                     kern) val="${!OPTIND}"; OPTIND=$(( $OPTIND + 1 )); handle_kern_arg "$val";;
                     kern=*) val=${OPTARG#*=}; opt=${OPTARG%=$val}; handle_kern_arg "$val";;
+                    help) smallhelp_flag=1;;
                   *)
                     if [ "$OPTERR" = 1 ] && [ "${optspec:0:1}" != ":" ]; then
                       log_cl "Unknown option --${OPTARG}" error
@@ -4255,6 +4298,11 @@ amboso_parse_args() {
               esac
               local tot_opts=$OPTIND
               [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
+              if [[ $smallhelp_flag -gt 0 ]]; then {
+                  amboso_cli_help "init"
+                  exit 0
+              }
+              fi
           done
           local kern=""
           if [[ -z "$queried_amboso_kern" ]] ; then {
@@ -4287,6 +4335,7 @@ amboso_parse_args() {
           fi
       } elif [[ $1 = "cgen" ]] ; then {
           shift
+          handle_simple_subcommand_help "cgen" "$@"
           if [[ $# -ge 2 ]] ; then {
               log_cl "Doing cgen subcommand" debug
               gen_headers_set=1
@@ -4302,16 +4351,20 @@ amboso_parse_args() {
           log_cl "Doing delete subcommand" debug
           delete_flag=1
           shift
+          handle_simple_subcommand_help "delete" "$@"
       } elif [[ $1 = "run" ]] ; then {
           log_cl "Doing run subcommand" debug
           run_flag=1
           shift
+          handle_simple_subcommand_help "run" "$@"
       } elif [[ $1 = "purge" ]] ; then {
           log_cl "Doing purge subcommand" debug
           purge_flag=1
           shift
+          handle_simple_subcommand_help "purge" "$@"
       } elif [[ $1 = "stego" ]] ; then {
           shift
+          handle_simple_subcommand_help "stego" "$@"
           if [[ $# -ge 2 ]] ; then {
               if [[ $1 = "parse" ]] ; then {
                   be_stego_parser_flag=1
@@ -5996,6 +6049,7 @@ declare -gA AMBOSO_CLI_COMMAND_ARGS=(
     ["stego.parse"]="FILE"
     ["stego.lint"]="FILE"
     ["stego.lex"]="FILE"
+    ["help"]="COMMAND"
 )
 declare -ga AMBOSO_CLI_TEST_FLAGS=( "-b" "-l" )
 declare -ga AMBOSO_CLI_INIT_FLAGS=( "-k" )
@@ -6034,6 +6088,7 @@ declare -gA AMBOSO_CLI_ARG_REQUIRED=(
     ["cgen.TAG"]="true"
     ["stego.COMMAND"]="true"
     ["stego.FILE"]="true"
+    ["help.COMMAND"]="false"
 )
 declare -gA AMBOSO_CLI_ARG_DESC=(
     ["test.TESTNAME"]="Name of the test to execute."
@@ -6044,6 +6099,7 @@ declare -gA AMBOSO_CLI_ARG_DESC=(
     ["cgen.TAG"]="Tag for the generated implementation."
     ["stego.COMMAND"]="Stego operation."
     ["stego.FILE"]="Stego input file."
+    ["help.COMMAND"]="Subcommand to request help for."
 )
 
 if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then {
