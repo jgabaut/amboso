@@ -1027,7 +1027,7 @@ amboso_cli_usage_helper() {
 
 amboso_cli_help() {
     local cmd="" flag arg subcmd part
-    local flag_array
+    local flag_array args
     for part in "$@"; do
         [[ -n "$cmd" ]] && cmd+="."
         cmd+="$part"
@@ -1048,17 +1048,19 @@ amboso_cli_help() {
     printf '%s\n\nUsage: amboso %s\n' \
         "${AMBOSO_CLI_COMMAND_DESC[$cmd]}" \
         "$(amboso_cli_usage_helper "$cmd")"
-    read -r -a args <<< "${AMBOSO_CLI_COMMAND_ARGS[$cmd]:-}"
     if [[ -n "${AMBOSO_CLI_CMD_SUBCOMMANDS[$cmd]:-}" ]]; then
         printf '\nSubcommands:\n'
         for subcmd in ${AMBOSO_CLI_CMD_SUBCOMMANDS[$cmd]}; do
             local full_cmd="$cmd.$subcmd"
+            usage="$(amboso_cli_usage_helper "$full_cmd")"
+            usage="${usage#"$cmd $subcmd"}"
             printf '  %-16s %-20s %s\n' \
                 "$cmd $subcmd" \
-                "$(amboso_cli_usage_helper "$full_cmd" | sed "s/^$cmd $subcmd//")" \
+                "$usage" \
                 "${AMBOSO_CLI_COMMAND_DESC[$full_cmd]}"
         done
     fi
+    read -r -a args <<< "${AMBOSO_CLI_COMMAND_ARGS[$cmd]:-}"
     if ((${#args[@]})); then
         printf '\nArguments:\n'
         for arg in "${args[@]}"; do
@@ -4233,6 +4235,37 @@ amboso_parse_args() {
               amboso_help
               exit 0
           } else {
+              if [[ $# -gt 1 ]]; then {
+                  if [[ -n "${AMBOSO_CLI_CMD_SUBCOMMANDS[$1]}" ]]; then {
+                      local found="" subcmd
+                      for subcmd in ${AMBOSO_CLI_CMD_SUBCOMMANDS[$1]}; do
+                          if [[ $subcmd = "$2" ]]; then {
+                              found="$subcmd"
+                              break
+                          }
+                          fi
+                      done
+                      if [[ -n "$found" ]]; then {
+                          amboso_cli_help "$@"
+                          exit $?
+                      } else {
+                          log_cl "Unrecognized subcommand: \'$2\'" error
+                          printf '\nUsage: amboso %s\n\nFor more information, try %s.\n' \
+                              "$(amboso_cli_usage_helper "$1")" \
+                              "'--help'"
+                          exit 1
+                      }
+                      fi
+                  } else {
+                      log_cl "Unrecognized subcommand: \'$1\'" error
+                      printf '\nUsage: amboso %s\n\nFor more information, try %s.\n' \
+                          "$(amboso_cli_usage_helper "$1")" \
+                          "'--help'"
+                      exit 1
+                  }
+                  fi
+              }
+              fi
               amboso_cli_help "$@"
               exit $?
           }
