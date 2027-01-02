@@ -983,6 +983,102 @@ amboso_usage() {
   printf "Example usage:  $(basename "$prog_name") [(-I|-O|-D|-K|-M|-S|-E|-G|-C|-Z|-x|-V|-Y|-a|-k) <ARG>] [-TBtg] [-bripd] [-hHvlLsqwXWPJRFe] [TAG]\n"
 }
 
+amboso_cli_usage_helper() {
+    local cmd="$1" flag group current separator
+    local -A processed=()
+    local display_cmd="${cmd//./ }"
+    printf '%s' "$display_cmd"
+    local flag_array="${AMBOSO_CLI_COMMAND_FLAGS[$cmd]:-}"
+    if [[ -n "$flag_array" ]]; then
+        local -n flags="$flag_array"
+        for flag in "${flags[@]}"; do
+            group="${AMBOSO_CLI_FLAG_GROUP[$cmd.$flag]:-}"
+            if [[ -n "$group" ]]; then
+                [[ -n "${processed[$group]:-}" ]] && continue
+                processed["$group"]=1
+                printf ' ['
+                separator=""
+                for current in "${flags[@]}"; do
+                    [[ "${AMBOSO_CLI_FLAG_GROUP[$cmd.$current]:-}" == "$group" ]] || continue
+                    printf '%s%s' "$separator" "$current"
+                    if [[ "${AMBOSO_CLI_FLAG_TYPE[$cmd.$current]:-}" == value ]]; then
+                        printf ' <%s>' "${AMBOSO_CLI_FLAG_VALUE[$cmd.$current]}"
+                    fi
+                    separator='|'
+                done
+                printf ']'
+            else
+                printf ' [%s' "$flag"
+                if [[ "${AMBOSO_CLI_FLAG_TYPE[$cmd.$flag]:-}" == value ]]; then
+                    printf ' <%s>' "${AMBOSO_CLI_FLAG_VALUE[$cmd.$flag]}"
+                fi
+                printf ']'
+            fi
+        done
+    fi
+    for flag in ${AMBOSO_CLI_COMMAND_ARGS[$cmd]:-}; do
+        if [[ "${AMBOSO_CLI_ARG_REQUIRED[$cmd.$flag]:-false}" == true ]]; then
+            printf ' <%s>' "$flag"
+        else
+            printf ' [%s]' "$flag"
+        fi
+    done
+}
+
+amboso_cli_help() {
+    local cmd="${1:-}" flag arg subcmd
+    local flag_array
+    if [[ -z "$cmd" ]]; then
+        printf 'Usage: amboso <COMMAND> [ARGS...]\n\nCommands:\n'
+        for cmd in "${AMBOSO_CLI_CMD_LIST[@]}"; do
+            printf '  %-35s %s\n' \
+                "$(amboso_cli_usage_helper "$cmd")" \
+                "${AMBOSO_CLI_COMMAND_DESC[$cmd]}"
+        done
+        return
+    fi
+    if [[ -z "${AMBOSO_CLI_COMMAND_DESC[$cmd]+_}" ]]; then
+        printf 'Unknown command: %s\n' "$cmd" >&2
+        return 1
+    fi
+    printf '%s\n\nUsage: amboso %s\n' \
+        "${AMBOSO_CLI_COMMAND_DESC[$cmd]}" \
+        "$(amboso_cli_usage_helper "$cmd")"
+    read -r -a args <<< "${AMBOSO_CLI_COMMAND_ARGS[$cmd]:-}"
+    if [[ -n "${AMBOSO_CLI_CMD_SUBCOMMANDS[$cmd]:-}" ]]; then
+        printf '\nSubcommands:\n'
+        for subcmd in ${AMBOSO_CLI_CMD_SUBCOMMANDS[$cmd]}; do
+            local full_cmd="$cmd.$subcmd"
+            printf '  %-16s %-20s %s\n' \
+                "$cmd $subcmd" \
+                "$(amboso_cli_usage_helper "$full_cmd" | sed "s/^$cmd $subcmd//")" \
+                "${AMBOSO_CLI_COMMAND_DESC[$full_cmd]}"
+        done
+    fi
+    if ((${#args[@]})); then
+        printf '\nArguments:\n'
+        for arg in "${args[@]}"; do
+            #[[ "${AMBOSO_CLI_ARG_REQUIRED[$cmd.$arg]:-false}" == true ]]
+            printf '  %-12s %s\n' \
+                "$arg" "${AMBOSO_CLI_ARG_DESC[$cmd.$arg]}"
+        done
+    fi
+    flag_array="${AMBOSO_CLI_COMMAND_FLAGS[$cmd]:-}"
+    if [[ -n "$flag_array" ]]; then
+        local -n flags="$flag_array"
+        printf '\nOptions:\n'
+        for flag in "${flags[@]}"; do
+            local usage="$flag"
+            [[ -n "${AMBOSO_CLI_FLAG_LONG[$cmd.$flag]:-}" ]] &&
+                usage+=", ${AMBOSO_CLI_FLAG_LONG[$cmd.$flag]:-}"
+            [[ "${AMBOSO_CLI_FLAG_TYPE[$cmd.$flag]:-}" == value ]] &&
+                usage+=" <${AMBOSO_CLI_FLAG_VALUE[$cmd.$flag]}>"
+            printf '  %-18s %s\n' \
+                "$usage" "${AMBOSO_CLI_FLAG_DESC[$cmd.$flag]}"
+        done
+    fi
+}
+
 escape_colorcodes_tee() {
   file="$1"
   outfile="$2"
@@ -4085,8 +4181,15 @@ amboso_parse_args() {
   done
   if [[ $# -ge 1 ]] ; then {
       if [[ $1 = "help" ]] ; then {
-          amboso_help
-          exit 0
+          shift
+          if [[ $# -eq 0 ]]; then {
+              amboso_help
+              exit 0
+          } else {
+              amboso_cli_help "$@"
+              exit $?
+          }
+          fi
       } elif [[ $1 = "version" ]] ; then {
           echo_amboso_version_short
           exit 0
@@ -5864,6 +5967,84 @@ amboso_exit_codes[missing_binary_name]=1
 amboso_exit_codes[failed_checkout]=1
 amboso_exit_codes[unreachable]=1
 amboso_exit_codes[assertion_fail]=1
+declare -ga AMBOSO_CLI_CMD_LIST=( test build init delete run purge cgen stego version help )
+declare -gA AMBOSO_CLI_CMD_SUBCOMMANDS=(
+    ["stego"]="parse lint lex"
+)
+declare -gA AMBOSO_CLI_COMMAND_DESC=(
+    ["test"]="Run all tests or the passed TESTNAME."
+    ["build"]="Try building the provided or latest tag."
+    ["init"]="Prepare a new anvil project."
+    ["delete"]="Delete a binary for a built tag."
+    ["run"]="Run a binary for a built tag."
+    ["purge"]="Delete all binaries for built tags."
+    ["cgen"]="Generate C header and implementation files."
+    ["stego"]="Parse a stego file."
+    ["stego.parse"]="Parse a stego file"
+    ["stego.lint"]="Lint a stego file"
+    ["stego.lex"]="Lex a stego file"
+    ["version"]="Print invil version."
+    ["help"]="Print this message or the help of the given subcommand(s)."
+)
+declare -gA AMBOSO_CLI_COMMAND_ARGS=(
+    ["test"]="TESTNAME"
+    ["init"]="TEMPLATE"
+    ["delete"]="TAG"
+    ["run"]="TAG"
+    ["cgen"]="DIRNAME TAG"
+    ["stego"]="COMMAND FILE"
+    ["stego.parse"]="FILE"
+    ["stego.lint"]="FILE"
+    ["stego.lex"]="FILE"
+)
+declare -ga AMBOSO_CLI_TEST_FLAGS=( "-b" "-l" )
+declare -ga AMBOSO_CLI_INIT_FLAGS=( "-k" )
+declare -gA AMBOSO_CLI_COMMAND_FLAGS=(
+    ["test"]="AMBOSO_CLI_TEST_FLAGS"
+    ["init"]="AMBOSO_CLI_INIT_FLAGS"
+)
+declare -gA AMBOSO_CLI_FLAG_GROUP=(
+    ["test.-b"]="test-mode"
+    ["test.-l"]="test-mode"
+)
+declare -gA AMBOSO_CLI_FLAG_DESC=(
+    ["test.-b"]="Run tests in build mode."
+    ["test.-l"]="List available tests."
+    ["init.-k"]="Specify the kernel to use."
+)
+declare -gA AMBOSO_CLI_FLAG_LONG=(
+    ["test.-b"]="--build"
+    ["test.-l"]="--list"
+    ["init.-k"]="--kern"
+)
+declare -gA AMBOSO_CLI_FLAG_TYPE=(
+    ["test.-b"]="boolean"
+    ["test.-l"]="boolean"
+    ["init.-k"]="value"
+)
+declare -gA AMBOSO_CLI_FLAG_VALUE=(
+    ["init.-k"]="KERN"
+)
+declare -gA AMBOSO_CLI_ARG_REQUIRED=(
+    ["test.TESTNAME"]="false"
+    ["init.TEMPLATE"]="false"
+    ["delete.TAG"]="true"
+    ["run.TAG"]="true"
+    ["cgen.DIRNAME"]="true"
+    ["cgen.TAG"]="true"
+    ["stego.COMMAND"]="true"
+    ["stego.FILE"]="true"
+)
+declare -gA AMBOSO_CLI_ARG_DESC=(
+    ["test.TESTNAME"]="Name of the test to execute."
+    ["init.TEMPLATE"]="Project template to use."
+    ["delete.TAG"]="Tag of the binary to delete."
+    ["run.TAG"]="Tag of the binary to execute."
+    ["cgen.DIRNAME"]="Project directory."
+    ["cgen.TAG"]="Tag for the generated implementation."
+    ["stego.COMMAND"]="Stego operation."
+    ["stego.FILE"]="Stego input file."
+)
 
 if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then {
     amboso_start_time=$(date +%s.%N)
