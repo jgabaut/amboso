@@ -4236,86 +4236,40 @@ amboso_parse_args() {
               amboso_help
               exit 0
           } else {
-              if [[ $# -gt 1 ]]; then {
-                  local depth_idx=0
-                  local max_idx="$(($#))"
-                  local last_idx="$(($max_idx-1))"
-                  local found_before=""
-                  for depth_idx in $(seq 1 1 $(($max_idx))) ; do
-                      local v="${!depth_idx}"
-                      if [[ -n "${AMBOSO_CLI_CMD_SUBCOMMANDS[$v]}" ]]; then {
-                          local found=""
-                          if [[ $depth_idx -lt $max_idx ]]; then {
-                              local next_idx="$(($depth_idx+1))"
-                              local next_v="${!next_idx}"
-                              for subcmd in ${AMBOSO_CLI_CMD_SUBCOMMANDS[$v]}; do
-                                  if [[ $subcmd = "$next_v" ]]; then {
-                                      found="$subcmd"
-                                      found_before="$found"
-                                      break
-                                  }
-                                  fi
-                              done
-                          }
-                          fi
-                          if [[ $depth_idx -eq $last_idx && -n "$found" ]]; then {
-                              local cli_q="$1" q_i
-                              if [[ "$prev_idx" -gt 2 ]]; then {
-                                  for q_i in "$(seq 2 1 $prev_idx)"; do
-                                      cli_q+=".${!q_i}"
-                                  done
-                              } elif [[ "$prev_idx" -gt 1 ]]; then {
-                                  cli_q+=".$2"
-                              }
-                              fi
-                              amboso_cli_help "$cli_q"
-                              exit $?
-                          } elif [[ "$depth_idx" -eq "$max_idx" || -z "$found" && -n "$found_before" ]]; then {
-                              local prev_idx="$(($depth_idx -1))"
-                              local cli_q="$1" q_i
-                              if [[ "$prev_idx" -gt 2 ]]; then {
-                                  for q_i in "$(seq 2 1 $prev_idx)"; do
-                                      cli_q+=".${!q_i}"
-                                  done
-                              } elif [[ "$prev_idx" -gt 1 ]]; then {
-                                  cli_q+=".$2"
-                              }
-                              fi
-                              log_cl "Unrecognized subcommand: \'$v\'" error
-                              printf '\nUsage: amboso %s\n\nFor more information, try %s.\n' \
-                                  "$(amboso_cli_usage_helper "$cli_q")" \
-                                  "'--help'"
-                              exit 1
-                          }
-                          fi
-                      } elif [[ "$depth_idx" -eq "$max_idx" ]]; then {
-                          local prev_idx
-                          if [[ "$depth_idx" -gt 1 ]]; then {
-                              prev_idx="$(($depth_idx -1))"
-                          } else {
-                              prev_idx="$(($depth_idx))"
-                          }
-                          fi
-                          local cli_q="$1" q_i
-                          if [[ "$prev_idx" -gt 2 ]]; then {
-                              for q_i in "$(seq 2 1 $prev_idx)"; do
-                                  cli_q+=".${!q_i}"
-                              done
-                          } elif [[ "$prev_idx" -gt 1 ]]; then {
-                              cli_q+=".$2"
-                          }
-                          fi
-                          log_cl "Unrecognized subcommand: \'$v\'" error
-                          printf '\nUsage: amboso %s\n\nFor more information, try %s.\n' \
-                              "$(amboso_cli_usage_helper "$cli_q")" \
-                              "'--help'"
-                          exit 1
-                      }
-                      fi
-                  done
+              if [[ $# -eq 1 ]]; then {
+                  amboso_cli_help "$1"
+                  exit $?
               }
               fi
-              amboso_cli_help "$@"
+              local cmd_q="$1"
+              local current_idx=1
+              local max_idx="$#"
+              while [[ "$current_idx" -lt "$max_idx" ]]; do
+                  local next_idx="$(($current_idx +1))"
+                  local next_v="${!next_idx}"
+                  local found=0
+                  if [[ -n "${AMBOSO_CLI_CMD_SUBCOMMANDS[$cmd_q]}" ]]; then
+                      for subcmd in ${AMBOSO_CLI_CMD_SUBCOMMANDS[$cmd_q]}; do
+                          if [[ "$subcmd" == "$next_v" ]]; then
+                              found=1
+                              break
+                          fi
+                      done
+                  fi
+
+                  if [[ "$found" -eq 0 ]]; then
+                      log_cl "Unrecognized subcommand: $next_v" error
+
+                      printf '\nUsage: amboso %s\n\nFor more information, try %s.\n' \
+                          "$(amboso_cli_usage_helper "$cmd_q")" \
+                          "\'--help\'"
+                      exit 1
+                  fi
+
+                  cmd_q+=".$next_v"
+                  current_idx="$(($current_idx+1))"
+              done
+              amboso_cli_help "$cmd_q"
               exit $?
           }
           fi
