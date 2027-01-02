@@ -1,5 +1,14 @@
 # Changelog
 
+
+## [2.2.3] - Unreleased
+
+### Added
+
+- Implement smarter help
+  - Support for `help <COMMAND..>`
+  - Almost all subcommands support `-h, --help`
+
 ## [2.2.2] - 2026-12-31
 
 ### Changed
