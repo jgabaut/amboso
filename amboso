@@ -1113,7 +1113,8 @@ handle_simple_subcommand_help() {
         local tot_opts=$OPTIND
         [[ $tot_opts -gt 1 ]] && shift $(( $tot_opts -1 ))
         if [[ $smallhelp_flag -gt 0 ]]; then {
-            amboso_cli_help "$cmd"
+            read -r -a cmd_args <<< "$cmd"
+            amboso_cli_help "${cmd_args[@]}"
             exit 0
         }
         fi
@@ -4373,16 +4374,21 @@ amboso_parse_args() {
           handle_simple_subcommand_help "purge" "$@"
       } elif [[ $1 = "stego" ]] ; then {
           shift
-          handle_simple_subcommand_help "stego" "$@"
           if [[ $# -ge 2 ]] ; then {
               if [[ $1 = "parse" ]] ; then {
                   be_stego_parser_flag=1
+                  handle_simple_subcommand_help "stego parse" "${@:2}"
               } elif [[ $1 = "lex" ]] ; then {
                   be_stego_parser_flag=1
                   big_list_flag=1
+                  handle_simple_subcommand_help "stego lex" "${@:2}"
               } elif [[ $1 = "lint" ]] ; then {
                   be_stego_parser_flag=1
                   list_flag=1
+                  handle_simple_subcommand_help "stego lint" "${@:2}"
+              } elif [[ $1 = "-h" || $1 = "--help" ]] ; then {
+                  amboso_cli_help stego
+                  exit 0
               } else {
                   log_cl "Unexpected mode for stego subcommand: {$1}" error
                   exit "${amboso_exit_codes[invalid_arg]}"
@@ -4390,6 +4396,11 @@ amboso_parse_args() {
               fi
               queried_stego_filepath="$2"
           } else {
+              if [[ $1 = "-h" || $1 = "--help" ]] ; then {
+                  amboso_cli_help stego
+                  exit 0
+              }
+              fi
               log_cl "Missing arguments for stego subcommand" error
               exit "${amboso_exit_codes[invalid_arg]}"
           }
@@ -6045,7 +6056,7 @@ declare -gA AMBOSO_CLI_COMMAND_DESC=(
     ["stego.parse"]="Parse a stego file"
     ["stego.lint"]="Lint a stego file"
     ["stego.lex"]="Lex a stego file"
-    ["version"]="Print invil version."
+    ["version"]="Print amboso version."
     ["help"]="Print this message or the help of the given subcommand(s)."
 )
 declare -gA AMBOSO_CLI_COMMAND_ARGS=(
