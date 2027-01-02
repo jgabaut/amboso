@@ -1026,8 +1026,12 @@ amboso_cli_usage_helper() {
 }
 
 amboso_cli_help() {
-    local cmd="${1:-}" flag arg subcmd
+    local cmd="" flag arg subcmd part
     local flag_array
+    for part in "$@"; do
+        [[ -n "$cmd" ]] && cmd+="."
+        cmd+="$part"
+    done
     if [[ -z "$cmd" ]]; then
         printf 'Usage: amboso <COMMAND> [ARGS...]\n\nCommands:\n'
         for cmd in "${AMBOSO_CLI_CMD_LIST[@]}"; do
@@ -1076,6 +1080,11 @@ amboso_cli_help() {
             printf '  %-18s %s\n' \
                 "$usage" "${AMBOSO_CLI_FLAG_DESC[$cmd.$flag]}"
         done
+        printf '  %-18s %s\n' \
+            "-h, --help" "Print help"
+    else
+        printf '\nOptions:\n  %-18s %s\n' \
+            "-h, --help" "Print help"
     fi
 }
 
