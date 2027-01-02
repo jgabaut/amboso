@@ -1027,7 +1027,7 @@ amboso_cli_usage_helper() {
 
 amboso_cli_help() {
     local cmd="" flag arg subcmd part
-    local flag_array args
+    local flag_array args usage
     for part in "$@"; do
         [[ -n "$cmd" ]] && cmd+="."
         cmd+="$part"
@@ -1054,9 +1054,10 @@ amboso_cli_help() {
         for subcmd in ${AMBOSO_CLI_CMD_SUBCOMMANDS[$cmd]}; do
             local full_cmd="$cmd.$subcmd"
             usage="$(amboso_cli_usage_helper "$full_cmd")"
-            usage="${usage#"$cmd $subcmd"}"
+            local prefix="${cmd//./ } $subcmd"
+            usage="${usage#"$prefix"}"
             printf '  %-16s %-20s %s\n' \
-                "$cmd $subcmd" \
+                "$subcmd" \
                 "$usage" \
                 "${AMBOSO_CLI_COMMAND_DESC[$full_cmd]}"
         done
@@ -4259,10 +4260,14 @@ amboso_parse_args() {
 
                   if [[ "$found" -eq 0 ]]; then
                       log_cl "Unrecognized subcommand: $next_v" error
-
-                      printf '\nUsage: amboso %s\n\nFor more information, try %s.\n' \
-                          "$(amboso_cli_usage_helper "$cmd_q")" \
-                          "\'--help\'"
+                      if [[ "$current_idx" -eq 1 ]]; then
+                          printf 'Usage: amboso <COMMAND> [ARGS...]\n\nFor more information, try %s.\n' \
+                              "\'--help\'"
+                      else
+                          printf '\nUsage: amboso %s\n\nFor more information, try %s.\n' \
+                              "$(amboso_cli_usage_helper "$cmd_q")" \
+                              "\'--help\'"
+                      fi
                       exit 1
                   fi
 
