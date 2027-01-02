@@ -1062,9 +1062,13 @@ amboso_cli_help() {
     if ((${#args[@]})); then
         printf '\nArguments:\n'
         for arg in "${args[@]}"; do
-            #[[ "${AMBOSO_CLI_ARG_REQUIRED[$cmd.$arg]:-false}" == true ]]
-            printf '  %-12s %s\n' \
-                "$arg" "${AMBOSO_CLI_ARG_DESC[$cmd.$arg]}"
+            if [[ "${AMBOSO_CLI_ARG_REQUIRED[$cmd.$arg]:-false}" == true ]]; then
+                printf '  %-12s %s\n' \
+                    "<$arg>" "${AMBOSO_CLI_ARG_DESC[$cmd.$arg]}"
+            else
+                printf '  %-12s %s\n' \
+                    "[$arg]" "${AMBOSO_CLI_ARG_DESC[$cmd.$arg]}"
+            fi
         done
     fi
     flag_array="${AMBOSO_CLI_COMMAND_FLAGS[$cmd]:-}"
@@ -6108,6 +6112,9 @@ declare -gA AMBOSO_CLI_ARG_REQUIRED=(
     ["cgen.TAG"]="true"
     ["stego.COMMAND"]="true"
     ["stego.FILE"]="true"
+    ["stego.parse.FILE"]="true"
+    ["stego.lex.FILE"]="true"
+    ["stego.lint.FILE"]="true"
     ["help.COMMAND"]="false"
 )
 declare -gA AMBOSO_CLI_ARG_DESC=(
